@@ -34,7 +34,8 @@ export async function POST(req: Request) {
   // Rate-limit real generations only: a fully checked cached lesson is free.
   const id = lessonKey(body.topicKey || body.meaning, body.level, body.language);
   const cached = await store.getLesson(id).catch(() => null);
-  const cacheHit = cached?.scenes.every((s) => s.verification.badge !== "unverified") ?? false;
+  const cacheHit =
+    (cached && !!cached.demo === isDemoMode() && cached.scenes.every((s) => s.verification.badge !== "unverified")) ?? false;
   if (!cacheHit) {
     const rl = rateLimit(req, "lesson", cfg.rateLimit.lessonPerHour);
     if (!rl.ok) return tooMany(rl.retryAfterSec);

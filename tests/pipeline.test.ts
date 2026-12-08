@@ -166,3 +166,20 @@ describe("generateLesson (demo provider, seed doubts)", () => {
     expect(again.events.at(-1)).toMatchObject({ type: "done", cached: true });
   });
 });
+
+describe("cache and demo mode", () => {
+  it("a lesson cached in demo mode is not reused once a real provider is configured", async () => {
+    const store = memStore();
+    const req = { doubt: "what is integration?", meaning: "what is integration", topicKey: "what is integration", level: "class12" as const, language: "en" };
+    await generateLesson(req, { llm: createDemoClient(), store, demo: true, maxTokens: { lesson: 1, repair: 1, review: 1 } }, () => {});
+    const real = fakeLlm({
+      lesson: () => JSON.stringify({ ...DEMO_PRODUCT_RULE, title: "Real lesson" }),
+      review: () => '{"pass":true,"issues":[]}',
+    });
+    const events: LessonEvent[] = [];
+    await generateLesson(req, { llm: real, store, demo: false, maxTokens: { lesson: 1, repair: 1, review: 1 } }, (e) => void events.push(e));
+    expect(events.at(-1)).toMatchObject({ type: "done", cached: false });
+    const meta = events.find((e) => e.type === "meta");
+    expect(meta && meta.type === "meta" && meta.lesson.title).toBe("Real lesson");
+  });
+});

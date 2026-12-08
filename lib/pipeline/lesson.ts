@@ -40,7 +40,8 @@ export async function generateLesson(req: LessonRequest, deps: LessonDeps, emit:
   const cached = await deps.store.getLesson(id).catch(() => null);
   // Serve from cache only when fully checked, so a lesson with an "unverified"
   // scene gets a fresh attempt next time instead of being repeated forever.
-  if (cached && cached.scenes.every((s) => s.verification.badge !== "unverified")) {
+  // A demo-mode lesson is never served once a real AI key is configured (and vice versa).
+  if (cached && !!cached.demo === deps.demo && cached.scenes.every((s) => s.verification.badge !== "unverified")) {
     await emit({ type: "status", stage: "cache", message: "Found a ready lesson" });
     const { scenes, ...meta } = cached;
     await emit({ type: "meta", lesson: meta, sceneCount: scenes.length });
