@@ -131,6 +131,17 @@ export const SceneSchema = z.discriminatedUnion("template", [
 ]);
 export type Scene = z.infer<typeof SceneSchema>;
 
+/** Lesson header fields, read from the stream before the scenes arrive. */
+export const LessonHeaderSchema = z.object({
+  title: z.string().min(1).max(120),
+  level: LevelSchema,
+  subject: SubjectSchema.default("math"),
+  assumedMeaning: z.string().min(1).max(200),
+  units: z.record(z.string(), z.string().max(30)).optional(),
+  visualLimitations: z.string().max(200).optional(),
+});
+export const PracticeSchema = z.object({ question: z.string().min(1).max(400), answer: z.string().min(1).max(400) });
+
 export const LessonDraftSchema = z
   .object({
     title: z.string().min(1).max(120),

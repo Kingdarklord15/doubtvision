@@ -16,7 +16,7 @@ clarify → plan → script (JSON scenes) → math + numeric + units + graph che
 | Step | Where | What it does |
 |---|---|---|
 | Clarify | `app/api/clarify` · `lib/prompts/clarify.ts` | Classifies the doubt as clear or ambiguous. Asks **at most once** (2–4 chips + "Something else" + level picker). Uses earlier doubts in the session as context. Skip picks the most likely meaning and states it. |
-| Script | `app/api/lesson` · `lib/prompts/lesson.ts` | LLM returns strict JSON (5–8 scenes, 60–120 s), validated with **Zod**; on failure it retries once with the validation errors. |
+| Script | `app/api/lesson` · `lib/prompts/lesson.ts` · `lib/pipeline/stream-parser.ts` | LLM returns strict JSON (5–8 scenes, 60–120 s), **streamed**: each scene is validated with **Zod** the moment it is written. Scene 1 is checked and reviewed alone so playback starts within seconds; scenes 2–3 and the rest follow in two more review batches. If streaming fails, it falls back to a full generation with one Zod retry. |
 | Checkers | `lib/checkers/*` | **Symbolic** (math.js simplify / derivative), **numeric spot check** (3 random points), **units** (dimensional analysis for physics), **graph** (plotted fn = equation shown), and **display↔check matching** (a small LaTeX reader). |
 | Reviewer | `lib/prompts/reviewer.ts` · `lib/pipeline/verify.ts` | A **separate, stronger** model acting as a strict teacher. It flags wrong definitions, skipped steps, confusing analogies and level mismatch. |
 | Repair | `lib/prompts/repair.ts` | Sends the specific errors back to fix **that scene only** (max 2 attempts). If it still fails, the scene plays with a **⚠ unverified** label and the reasons. |

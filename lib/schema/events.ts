@@ -5,7 +5,8 @@ export type LessonStage = "cache" | "writing" | "checking" | "reviewing" | "read
 
 export type LessonEvent =
   | { type: "status"; stage: LessonStage; message: string }
-  | { type: "meta"; lesson: Omit<Lesson, "scenes">; sceneCount: number }
+  /** Sent when the header is known, and again at the end with the practice question. sceneCount only when known. */
+  | { type: "meta"; lesson: Omit<Lesson, "scenes">; sceneCount?: number }
   | { type: "scene"; index: number; scene: VerifiedScene }
-  | { type: "done"; lessonId: string; cached: boolean }
+  | { type: "done"; lessonId: string; cached: boolean; sceneCount: number }
   | { type: "error"; message: string };

@@ -73,7 +73,7 @@ function badgeFor(scene: Scene, steps: StepResult[], issues: string[], reviewed:
   return "reviewed";
 }
 
-async function repairScene(ctx: VerifyContext, scene: Scene, errors: string[]): Promise<Scene | null> {
+export async function repairScene(ctx: VerifyContext, scene: Scene, errors: string[]): Promise<Scene | null> {
   try {
     const fixed = await generateValidated(
       ctx.llm,

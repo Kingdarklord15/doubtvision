@@ -136,9 +136,11 @@ export function createDemoClient(): LlmClient {
     generate,
     async *stream(req) {
       const text = await generate(req);
-      for (let i = 0; i < text.length; i += 12) {
-        await sleep(15);
-        yield text.slice(i, i + 12);
+      // Lessons stream quickly (like a fast model); chat streams at reading pace.
+      const step = req.task === "chat" ? 12 : 60;
+      for (let i = 0; i < text.length; i += step) {
+        await sleep(req.task === "chat" ? 15 : 8);
+        yield text.slice(i, i + step);
       }
     },
   };

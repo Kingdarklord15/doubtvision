@@ -107,6 +107,16 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
 
   useEffect(() => () => handle.current?.cancel(), []);
 
+  // The lesson finished streaming while we waited on the "coming next" slot: end instead of waiting.
+  useEffect(() => {
+    if (scenes.length && index > scenes.length - 1) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIndex(scenes.length - 1);
+      setPlaying(false);
+      setFinished(true);
+    }
+  }, [index, scenes.length]);
+
   const go = useCallback(
     (i: number) => {
       const next = Math.max(0, Math.min(scenes.length - 1, i));
@@ -174,7 +184,7 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
         {statusMessage && (
           <span role="status" className="flex items-center gap-2 rounded-full bg-white/5 px-3 py-1 text-sm text-white/70">
             <span className="h-2 w-2 animate-pulse rounded-full bg-amber-300" aria-hidden />
-            {statusMessage} ({ready}/{scenes.length})
+            {statusMessage} · {ready} scene{ready === 1 ? "" : "s"} ready
           </span>
         )}
       </div>
@@ -196,7 +206,7 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
                     } disabled:opacity-40`}
                   >
                     <span className="w-4 text-white/40">{i + 1}</span>
-                    <span className="flex-1 truncate">{s ? TEMPLATE_LABEL[s.template] : "Checking…"}</span>
+                    <span className="flex-1 truncate">{s ? TEMPLATE_LABEL[s.template] : "Coming…"}</span>
                     {s && (
                       <span
                         aria-label={s.verification.badge}
@@ -261,7 +271,7 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
                   </motion.div>
                 ) : (
                   <motion.div key="wait" className="flex h-full items-center justify-center text-white/60" role="status">
-                    Checking math for this scene…
+                    Preparing the next scene…
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -312,7 +322,7 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
               ↺
             </CtrlButton>
             <span className="mx-1 text-sm tabular-nums text-white/60">
-              {index + 1} / {scenes.length}
+              {index + 1} / {statusMessage ? "…" : scenes.length}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1 text-sm text-white/70">
@@ -365,7 +375,7 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
           </div>
 
           {/* Practice question */}
-          {(finished || index === scenes.length - 1) && ready === scenes.length && (
+          {(finished || index === scenes.length - 1) && ready === scenes.length && lesson.practiceQuestion.question && (
             <section aria-label="Practice question" className="rounded-xl border border-teal-300/30 bg-teal-300/5 p-4">
               <h2 className="mb-1 text-sm font-semibold uppercase tracking-wider text-teal-200">Your turn</h2>
               <p className="text-white">

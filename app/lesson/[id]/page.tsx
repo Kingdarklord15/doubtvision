@@ -102,19 +102,27 @@ function LessonView({ params }: { params: Promise<{ id: string }> }) {
             const ev = JSON.parse(line) as LessonEvent;
             if (ev.type === "status") setStatus(ev.message);
             else if (ev.type === "meta") {
+              const first = !metaLocal;
               metaLocal = ev.lesson;
               setMeta(ev.lesson);
-              setScenes(Array.from({ length: ev.sceneCount }, () => undefined));
+              // Known count (cache) → fixed slots; streaming → one "coming next" slot that grows.
+              if (ev.sceneCount !== undefined) {
+                const count = ev.sceneCount;
+                setScenes((s) => Array.from({ length: count }, (_, i) => s[i]));
+              } else if (first) setScenes([undefined]);
             } else if (ev.type === "scene") {
               collected[ev.index] = ev.scene;
               setScenes((s) => {
                 const n = [...s];
                 n[ev.index] = ev.scene;
+                // While streaming, keep one empty slot after the newest scene ("Checking next scene…").
+                if (ev.index + 1 >= n.length && ev.index + 1 < 8) n.push(undefined);
                 return n;
               });
             } else if (ev.type === "error") throw new Error(ev.message);
             else if (ev.type === "done") {
               setDone(true);
+              setScenes((s) => s.slice(0, ev.sceneCount));
               if (metaLocal) saveLessonLocally({ ...metaLocal, scenes: collected });
             }
           }

@@ -68,7 +68,7 @@ export function preloadVoices() {
   });
 }
 
-/** Server TTS audio, fetched ahead so the next sentence starts without a gap. */
+/** Server TTS audio per scene, fetched ahead so the next scene starts without a gap. */
 const audioCache = new Map<string, Promise<Blob>>();
 function fetchAudio(text: string): Promise<Blob> {
   let p = audioCache.get(text);
@@ -82,8 +82,59 @@ function fetchAudio(text: string): Promise<Blob> {
   }
   return p;
 }
+/** Fetch a whole scene's narration ahead of time (one request per scene). */
 export function prefetchAudio(sentences: string[]) {
-  sentences.slice(0, 2).forEach((s) => fetchAudio(s).catch(() => {}));
+  if (sentences.length) fetchAudio(sentences.join(" ")).catch(() => {});
+}
+
+/**
+ * Natural (server) voice: ONE audio clip per scene instead of one per sentence —
+ * far fewer requests and no gaps. Captions follow the clip's playback position.
+ * Falls back to the browser voice if the clip can't be fetched or played.
+ */
+function speakServer(opts: SpeakOptions): SpeakHandle {
+  let cancelled = false;
+  let audio: HTMLAudioElement | null = null;
+  let inner: SpeakHandle | null = null;
+  const rest = opts.sentences.slice(opts.startAt);
+  const text = rest.join(" ");
+  const total = text.length || 1;
+  let acc = 0;
+  const ends = rest.map((x) => (acc += x.length + 1) / total); // fraction of audio at each sentence end
+
+  const viaBrowser = () => {
+    if (cancelled) return;
+    inner = speak({ ...opts, mode: browserSpeechAvailable() ? "browser" : "silent" });
+  };
+  opts.onSentence(opts.startAt);
+  fetchAudio(text)
+    .then((blob) => {
+      if (cancelled) return;
+      audio = new Audio(URL.createObjectURL(blob));
+      audio.playbackRate = opts.rate;
+      let last = 0;
+      audio.ontimeupdate = () => {
+        if (!audio || !audio.duration) return;
+        const f = audio.currentTime / audio.duration;
+        const k = Math.max(0, ends.findIndex((e) => f < e));
+        if (k !== last) {
+          last = k;
+          opts.onSentence(opts.startAt + k);
+        }
+      };
+      audio.onended = () => !cancelled && opts.onEnd();
+      audio.onerror = viaBrowser;
+      audio.play().catch(viaBrowser);
+    })
+    .catch(viaBrowser);
+  return {
+    cancel() {
+      cancelled = true;
+      audio?.pause();
+      audio = null;
+      inner?.cancel();
+    },
+  };
 }
 
 export function browserSpeechAvailable() {
@@ -94,7 +145,7 @@ export function browserSpeechAvailable() {
 export function speak(opts: SpeakOptions): SpeakHandle {
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let audio: HTMLAudioElement | null = null;
+  if (opts.mode === "server") return speakServer(opts);
   const mode = opts.mode === "browser" && !browserSpeechAvailable() ? "silent" : opts.mode;
 
   const next = (i: number) => {
@@ -108,22 +159,6 @@ export function speak(opts: SpeakOptions): SpeakHandle {
 
     if (mode === "silent") return fallback();
 
-    if (mode === "server") {
-      const nextText = opts.sentences[i + 1];
-      if (nextText) fetchAudio(nextText).catch(() => {}); // prefetch while this one plays
-      const viaBrowser = () => (browserSpeechAvailable() ? speakBrowser() : fallback());
-      fetchAudio(text)
-        .then((blob) => {
-          if (cancelled) return;
-          audio = new Audio(URL.createObjectURL(blob));
-          audio.playbackRate = opts.rate;
-          audio.onended = () => next(i + 1);
-          audio.onerror = viaBrowser;
-          audio.play().catch(viaBrowser);
-        })
-        .catch(() => !cancelled && viaBrowser());
-      return;
-    }
     speakBrowser();
 
     function speakBrowser() {
@@ -164,10 +199,6 @@ export function speak(opts: SpeakOptions): SpeakHandle {
     cancel() {
       cancelled = true;
       if (timer) clearTimeout(timer);
-      if (audio) {
-        audio.pause();
-        audio = null;
-      }
       if (browserSpeechAvailable()) window.speechSynthesis.cancel();
     },
   };
