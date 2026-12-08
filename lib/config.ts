@@ -9,7 +9,8 @@ export type ProviderName = "openai" | "anthropic" | "google" | "demo";
 const DEFAULT_MODELS: Record<Exclude<ProviderName, "demo">, { draft: string; review: string; chat: string }> = {
   openai: { draft: "gpt-5.4-mini", review: "gpt-5.5", chat: "gpt-5.4-mini" },
   anthropic: { draft: "claude-haiku-5-5", review: "claude-sonnet-5-5", chat: "claude-haiku-5-5" },
-  google: { draft: "gemini-flash-latest", review: "gemini-pro-latest", chat: "gemini-flash-latest" },
+  // Flash for reviewing too: Pro is much slower and has tight free-tier limits. Set REVIEW_MODEL=gemini-pro-latest for a stricter review.
+  google: { draft: "gemini-flash-latest", review: "gemini-flash-latest", chat: "gemini-flash-latest" },
 };
 
 const KEY_ENV: Record<Exclude<ProviderName, "demo">, string> = {
@@ -62,7 +63,9 @@ export function getConfig() {
       clarifyPerHour: int("RATE_LIMIT_CLARIFY_PER_HOUR", 60),
     },
     tts: {
-      provider: (process.env.TTS_PROVIDER || "none") as "none" | "openai" | "elevenlabs",
+      provider: (process.env.TTS_PROVIDER || "none") as "none" | "google" | "openai" | "elevenlabs",
+      googleModel: process.env.GOOGLE_TTS_MODEL || "gemini-3.8-flash-tts",
+      googleVoice: process.env.GOOGLE_TTS_VOICE || "Kore",
       openaiVoice: process.env.OPENAI_TTS_VOICE || "alloy",
       openaiModel: process.env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts",
       elevenKey: process.env.ELEVENLABS_API_KEY || "",

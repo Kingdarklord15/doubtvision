@@ -32,6 +32,11 @@ export function createProviderClient(provider: Exclude<ProviderName, "demo">): L
     temperature: req.temperature,
     abortSignal: req.signal,
     maxRetries: 1,
+    // Gemini "thinks" before answering by default, which made lessons very slow.
+    // Low thinking keeps answers fast; override with GOOGLE_THINKING_LEVEL.
+    ...(provider === "google"
+      ? { providerOptions: { google: { thinkingConfig: { thinkingLevel: (process.env.GOOGLE_THINKING_LEVEL || "low") as "low" } } } }
+      : {}),
     ...(req.messages ? { messages: req.messages } : { prompt: req.prompt ?? "" }),
   });
 

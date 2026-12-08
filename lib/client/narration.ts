@@ -35,16 +35,55 @@ interface SpeakOptions {
 }
 
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
-function pickVoice(lang: string): SpeechSynthesisVoice | null {
-  if (cachedVoice !== undefined) return cachedVoice;
+
+/** Scores a voice: natural/neural voices first (much less robotic), Indian English preferred among equals. */
+function voiceScore(v: SpeechSynthesisVoice): number {
+  if (!v.lang.toLowerCase().startsWith("en")) return -1;
+  let s = 0;
+  if (/natural|neural|online/i.test(v.name)) s += 100; // Edge "Microsoft … Online (Natural)"
+  else if (/google/i.test(v.name)) s += 60; // Chrome's Google voices
+  else if (/premium|enhanced|siri/i.test(v.name)) s += 50; // Safari
+  if (/en[-_]IN/i.test(v.lang)) s += 15;
+  else if (/en[-_]GB/i.test(v.lang)) s += 8;
+  else if (/en[-_]US/i.test(v.lang)) s += 5;
+  if (/david|zira|mark|heera|ravi|desktop/i.test(v.name)) s -= 30; // old robotic Windows voices
+  return s;
+}
+
+function pickVoice(): SpeechSynthesisVoice | null {
+  if (cachedVoice) return cachedVoice;
   const voices = window.speechSynthesis?.getVoices() ?? [];
-  if (!voices.length) return null; // not loaded yet; try again next time
-  cachedVoice =
-    voices.find((v) => v.lang === "en-IN") ??
-    voices.find((v) => v.lang.startsWith(lang) && /natural|google|neural/i.test(v.name)) ??
-    voices.find((v) => v.lang.startsWith(lang)) ??
-    null;
+  if (!voices.length) return null; // not loaded yet
+  cachedVoice = [...voices].sort((a, b) => voiceScore(b) - voiceScore(a)).find((v) => voiceScore(v) >= 0) ?? null;
   return cachedVoice;
+}
+
+/** Voices load asynchronously in Chrome; warm them up so the first sentence already uses a good one. */
+export function preloadVoices() {
+  if (!browserSpeechAvailable()) return;
+  pickVoice();
+  window.speechSynthesis.addEventListener?.("voiceschanged", () => {
+    cachedVoice = undefined;
+    pickVoice();
+  });
+}
+
+/** Server TTS audio, fetched ahead so the next sentence starts without a gap. */
+const audioCache = new Map<string, Promise<Blob>>();
+function fetchAudio(text: string): Promise<Blob> {
+  let p = audioCache.get(text);
+  if (!p) {
+    p = fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }).then((r) =>
+      r.ok ? r.blob() : Promise.reject(new Error("tts")),
+    );
+    p.catch(() => audioCache.delete(text));
+    audioCache.set(text, p);
+    if (audioCache.size > 60) audioCache.delete(audioCache.keys().next().value as string);
+  }
+  return p;
+}
+export function prefetchAudio(sentences: string[]) {
+  sentences.slice(0, 2).forEach((s) => fetchAudio(s).catch(() => {}));
 }
 
 export function browserSpeechAvailable() {
@@ -70,24 +109,28 @@ export function speak(opts: SpeakOptions): SpeakHandle {
     if (mode === "silent") return fallback();
 
     if (mode === "server") {
-      fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
-        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("tts"))))
+      const nextText = opts.sentences[i + 1];
+      if (nextText) fetchAudio(nextText).catch(() => {}); // prefetch while this one plays
+      const viaBrowser = () => (browserSpeechAvailable() ? speakBrowser() : fallback());
+      fetchAudio(text)
         .then((blob) => {
           if (cancelled) return;
           audio = new Audio(URL.createObjectURL(blob));
           audio.playbackRate = opts.rate;
           audio.onended = () => next(i + 1);
-          audio.onerror = fallback;
-          audio.play().catch(fallback);
+          audio.onerror = viaBrowser;
+          audio.play().catch(viaBrowser);
         })
-        .catch(() => !cancelled && fallback());
+        .catch(() => !cancelled && viaBrowser());
       return;
     }
+    speakBrowser();
 
+    function speakBrowser() {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = opts.rate;
     u.lang = opts.lang === "en" || !opts.lang ? "en-IN" : opts.lang;
-    const v = pickVoice("en");
+    const v = pickVoice();
     if (v) u.voice = v;
     // Safety net: some browsers never fire onend (or fire it twice).
     let done = false;
@@ -111,9 +154,10 @@ export function speak(opts: SpeakOptions): SpeakHandle {
     };
     timer = setTimeout(finish, estimateMs(text, opts.rate) * 2.5 + 3000);
     window.speechSynthesis.speak(u);
+    }
   };
 
-  if (mode === "browser") window.speechSynthesis.cancel();
+  if (browserSpeechAvailable()) window.speechSynthesis.cancel();
   next(opts.startAt);
 
   return {
@@ -124,7 +168,7 @@ export function speak(opts: SpeakOptions): SpeakHandle {
         audio.pause();
         audio = null;
       }
-      if (mode === "browser") window.speechSynthesis.cancel();
+      if (browserSpeechAvailable()) window.speechSynthesis.cancel();
     },
   };
 }

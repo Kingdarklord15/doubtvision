@@ -14,9 +14,20 @@ type Meta = Omit<Lesson, "scenes">;
 export default function LessonPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense fallback={<Loading message="Loading…" />}>
-      <LessonView params={params} />
+      <KeyedLessonView params={params} />
     </Suspense>
   );
+}
+
+/**
+ * Next.js keeps visited pages alive (React <Activity>), so a second doubt would
+ * otherwise reuse the first lesson's state. Keying by the request forces a fresh view.
+ */
+function KeyedLessonView({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const search = useSearchParams();
+  const requestKey = id === "new" ? `new?${search.toString()}` : id;
+  return <LessonView key={requestKey} params={params} />;
 }
 
 function LessonView({ params }: { params: Promise<{ id: string }> }) {
@@ -94,7 +105,6 @@ function LessonView({ params }: { params: Promise<{ id: string }> }) {
               metaLocal = ev.lesson;
               setMeta(ev.lesson);
               setScenes(Array.from({ length: ev.sceneCount }, () => undefined));
-              window.history.replaceState(null, "", `/lesson/${ev.lesson.id}`);
             } else if (ev.type === "scene") {
               collected[ev.index] = ev.scene;
               setScenes((s) => {

@@ -18,7 +18,10 @@ Then one practice question (with a short answer) in "practiceQuestion".
 
 RULES
 - One idea per scene. Intuition before formulas. No skipped algebra steps.
-- "narration" is what the voice says: short spoken sentences (≤ 15 words each), 2–5 sentences per scene.
+- SHOW, don't just tell: include 1–2 "diagram" scenes whenever a picture helps (forces and bodies, orbits,
+  distances, motion, geometry, number lines, areas under curves) and a "graph" scene when a function is involved.
+- "narration" is what the voice says: short, lively spoken sentences (≤ 12 words each), 2–4 per scene.
+  Keep the pace brisk: aim for about 75 seconds in total.
 - "onScreen" shows ONLY keywords and equations — never paste the narration again. Max 3–6 elements.
 - "durationHintSec": roughly 2.6 words per second of narration; total 60–120 s.
 - Match vocabulary to the level. If the topic needs visuals our templates can't draw
@@ -36,6 +39,14 @@ TEMPLATES and their "onScreen" shape:
 - "example":        {"heading": str, "given": [str], "find": str, "answer"?: str}
 - "commonMistake":  {"heading": str, "wrong": str, "right": str, "why": str}   (wrong/right may contain $LaTeX$)
 - "recap":          {"heading": str, "points": [1–5 short str]}
+- "diagram":        {"heading": str, "caption"?: str, "elements": [≤ 8 items]} — a simple labelled drawing on a
+                    100 × 60 canvas (x 0–100 left→right, y 0–60 top→bottom). Elements appear one by one with the voice,
+                    so order them in the order you talk about them. Element kinds:
+                    {"kind":"circle","x","y","r","label"?,"filled"?}  {"kind":"rect","x","y","w","h","label"?}
+                    {"kind":"arrow","from":[x,y],"to":[x,y],"label"?}  {"kind":"line","from","to","label"?,"dashed"?}
+                    {"kind":"arc","x","y","r","label"?,"dashed"?} (full circle outline, e.g. an orbit)
+                    {"kind":"text","x","y","text"}       optional "color": "accent"|"teal"|"white"|"muted"|"rose"
+                    Labels are plain text (use unicode like m₁, r², θ, not LaTeX). Keep shapes inside the canvas.
 Short strings inside onScreen may contain inline math as $...$.
 
 ${MATH_CHECK_RULES}

@@ -20,7 +20,7 @@ clarify → plan → script (JSON scenes) → math + numeric + units + graph che
 | Checkers | `lib/checkers/*` | **Symbolic** (math.js simplify / derivative), **numeric spot check** (3 random points), **units** (dimensional analysis for physics), **graph** (plotted fn = equation shown), and **display↔check matching** (a small LaTeX reader). |
 | Reviewer | `lib/prompts/reviewer.ts` · `lib/pipeline/verify.ts` | A **separate, stronger** model acting as a strict teacher. It flags wrong definitions, skipped steps, confusing analogies and level mismatch. |
 | Repair | `lib/prompts/repair.ts` | Sends the specific errors back to fix **that scene only** (max 2 attempts). If it still fails, the scene plays with a **⚠ unverified** label and the reasons. |
-| Player | `components/player`, `components/templates` | 8 templates (title, concept, equationSteps, graph, comparison, example, commonMistake, recap). Framer Motion, Mafs graphs, KaTeX. Narration-synced reveals and captions. |
+| Player | `components/player`, `components/templates` | 9 templates (title, concept, equationSteps, graph, diagram, comparison, example, commonMistake, recap). Diagrams are labelled shapes and arrows drawn in step with the voice. Framer Motion, Mafs graphs, KaTeX. Narration-synced reveals and captions. |
 | Tutor | `app/api/chat` · `components/chat` | Streams replies with KaTeX. Context = lesson summary + current scene + level + last 10 messages. Equations in replies are checked (`/api/verify`). "Show again" makes a checked mini scene. |
 
 ### Badges
@@ -67,7 +67,8 @@ See [`.env.example`](.env.example). Key ones:
 | `MAX_TOKENS_*` | Output-token caps per request type. |
 | `RATE_LIMIT_*_PER_HOUR` | Per-IP limits. |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Persistent storage. Run `supabase/schema.sql` first. |
-| `TTS_PROVIDER` | `none` (free browser voice, default), or `openai` / `elevenlabs` for the paid "HD" voice. |
+| `TTS_PROVIDER` | `none` (free browser voice, default), `google` (natural Gemini voice using your Gemini key), or `openai` / `elevenlabs`. |
+| `GOOGLE_THINKING_LEVEL` | Gemini thinking depth; `low` (default) keeps lessons fast. |
 
 ## Deploy to Vercel
 

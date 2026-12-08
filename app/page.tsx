@@ -68,7 +68,7 @@ export default function Home() {
       if (r.status === "ambiguous") {
         setClarify({ ...r, doubt: d });
       } else {
-        start(d, r.mostLikely, r.canonicalTopic);
+        start(d, r.mostLikely, `${r.canonicalTopic} :: ${r.mostLikely}`);
       }
     } catch (e) {
       setError((e as Error).message);

@@ -1,9 +1,12 @@
 /**
- * POST /api/tts — OPTIONAL server text-to-speech (off by default).
- * Enable with TTS_PROVIDER=openai (uses OPENAI_API_KEY) or TTS_PROVIDER=elevenlabs
- * (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID). These are paid services.
+ * POST /api/tts — OPTIONAL natural-sounding server text-to-speech (off by default).
+ * Enable with TTS_PROVIDER=google (Gemini TTS, uses GOOGLE_GENERATIVE_AI_API_KEY),
+ * TTS_PROVIDER=openai (uses OPENAI_API_KEY) or TTS_PROVIDER=elevenlabs
+ * (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID). These use your provider quota / are paid.
  * When off, the player uses the free browser Web Speech API.
  */
+import { generateSpeech } from "ai";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { z } from "zod";
 import { parseBody } from "@/lib/api";
 import { getConfig } from "@/lib/config";
@@ -18,6 +21,24 @@ export async function POST(req: Request) {
   if (!rl.ok) return tooMany(rl.retryAfterSec);
   const body = await parseBody(req, Body);
   if (body instanceof Response) return body;
+
+  if (tts.provider === "google") {
+    try {
+      const google = createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
+      const result = await generateSpeech({
+        model: google.speech(tts.googleModel),
+        text: `Say clearly, like a friendly teacher: ${body.text}`,
+        voice: tts.googleVoice,
+        maxRetries: 1,
+      });
+      return new Response(new Uint8Array(result.audio.uint8Array), {
+        headers: { "Content-Type": result.audio.mediaType || "audio/wav", "Cache-Control": "public, max-age=86400" },
+      });
+    } catch (e) {
+      console.error("[tts] google", (e as Error).message);
+      return Response.json({ error: "Voice service failed" }, { status: 502 });
+    }
+  }
 
   let upstream: Response;
   if (tts.provider === "openai") {

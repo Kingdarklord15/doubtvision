@@ -19,6 +19,7 @@ export const TemplateSchema = z.enum([
   "example",
   "commonMistake",
   "recap",
+  "diagram",
 ]);
 export type TemplateName = z.infer<typeof TemplateSchema>;
 
@@ -41,6 +42,23 @@ export const MathItemSchema = z.object({
 export type MathItem = z.infer<typeof MathItemSchema>;
 
 const short = z.string().max(120);
+
+const X = z.number().min(0).max(100);
+const Y = z.number().min(0).max(60);
+const Pt = z.tuple([X, Y]);
+const Color = z.enum(["accent", "teal", "white", "muted", "rose"]).optional();
+const Label = z.string().max(40).optional();
+function DiagramElementSchema() {
+  return z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("circle"), x: X, y: Y, r: z.number().min(0.5).max(30), label: Label, color: Color, filled: z.boolean().optional() }),
+    z.object({ kind: z.literal("rect"), x: X, y: Y, w: z.number().min(1).max(100), h: z.number().min(1).max(60), label: Label, color: Color }),
+    z.object({ kind: z.literal("arrow"), from: Pt, to: Pt, label: Label, color: Color }),
+    z.object({ kind: z.literal("line"), from: Pt, to: Pt, label: Label, color: Color, dashed: z.boolean().optional() }),
+    z.object({ kind: z.literal("arc"), x: X, y: Y, r: z.number().min(1).max(40), label: Label, color: Color, dashed: z.boolean().optional() }),
+    z.object({ kind: z.literal("text"), x: X, y: Y, text: z.string().max(60), color: Color }),
+  ]);
+}
+export type DiagramElement = z.infer<ReturnType<typeof DiagramElementSchema>>;
 
 /** Template-specific on-screen data. Keywords and equations only — never the narration. */
 export const OnScreenSchemas = {
@@ -85,6 +103,12 @@ export const OnScreenSchemas = {
     why: z.string().max(100),
   }),
   recap: z.object({ heading: short, points: z.array(z.string().max(80)).min(1).max(5) }),
+  /** Simple labelled drawing on a 100 × 60 canvas (x right, y down). Elements appear in order with the narration. */
+  diagram: z.object({
+    heading: short,
+    elements: z.array(DiagramElementSchema()).min(1).max(10),
+    caption: z.string().max(100).optional(),
+  }),
 } as const;
 
 const sceneBase = {
@@ -103,6 +127,7 @@ export const SceneSchema = z.discriminatedUnion("template", [
   z.object({ ...sceneBase, template: z.literal("example"), onScreen: OnScreenSchemas.example }),
   z.object({ ...sceneBase, template: z.literal("commonMistake"), onScreen: OnScreenSchemas.commonMistake }),
   z.object({ ...sceneBase, template: z.literal("recap"), onScreen: OnScreenSchemas.recap }),
+  z.object({ ...sceneBase, template: z.literal("diagram"), onScreen: OnScreenSchemas.diagram }),
 ]);
 export type Scene = z.infer<typeof SceneSchema>;
 

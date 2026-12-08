@@ -140,15 +140,22 @@ export const DEMO_KINEMATICS = {
     },
     {
       id: "s2",
-      template: "concept",
-      narration: "Watch a car's speedometer. With steady acceleration, the speed rises by the same amount every second. Gain two metres per second each second, and after five seconds you've gained ten.",
+      template: "diagram",
+      narration: "A car starts with velocity u. It speeds up steadily. Every second, it gains the same amount, a. After t seconds, its velocity is v.",
       onScreen: {
         heading: "Speed rises steadily",
-        keywords: ["u = starting velocity", "v = final velocity", "a = gain per second", "t = time"],
-        analogy: "A speedometer climbing at a fixed rate",
+        elements: [
+          { kind: "line", from: [5, 45], to: [95, 45], color: "muted" },
+          { kind: "rect", x: 6, y: 36, w: 16, h: 8, label: "t = 0", color: "white" },
+          { kind: "arrow", from: [20, 30], to: [32, 30], label: "u", color: "teal" },
+          { kind: "arrow", from: [40, 22], to: [56, 22], label: "+a each second", color: "accent" },
+          { kind: "rect", x: 64, y: 36, w: 20, h: 8, label: "after t s", color: "white" },
+          { kind: "arrow", from: [80, 30], to: [97, 30], label: "v", color: "teal" },
+        ],
+        caption: "Velocity grows by a every second",
       },
       math: [],
-      durationHintSec: 13,
+      durationHintSec: 11,
     },
     {
       id: "s3",

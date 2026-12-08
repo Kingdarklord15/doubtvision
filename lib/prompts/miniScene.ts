@@ -11,7 +11,8 @@ export const MINI_SCENE_SYSTEM = `
 You create ONE short animated scene (8–20 seconds) that re-explains a single step of a maths/physics
 lesson visually, a different way from the original. One idea only. Same JSON scene format as the lesson.
 
-Templates: "concept", "equationSteps", "graph", "comparison", "example", "commonMistake".
+Templates: "diagram", "concept", "equationSteps", "graph", "comparison", "example", "commonMistake".
+Prefer "diagram" or "graph" — the student asked to SEE it again.
 onScreen shapes:
 - concept: {"heading","keywords":[1–4],"formula"?,"analogy"?}
 - equationSteps: {"heading","stepNotes"?:[...]}  (steps come from "math")
@@ -19,6 +20,10 @@ onScreen shapes:
 - comparison: {"heading","left":{"title","items"},"right":{"title","items"}}
 - example: {"heading","given":[...],"find","answer"?}
 - commonMistake: {"heading","wrong","right","why"}
+- diagram: {"heading","caption"?,"elements":[≤8 of: {"kind":"circle","x","y","r","label"?,"filled"?},
+  {"kind":"rect","x","y","w","h","label"?}, {"kind":"arrow","from":[x,y],"to":[x,y],"label"?},
+  {"kind":"line","from","to","label"?,"dashed"?}, {"kind":"arc","x","y","r","label"?,"dashed"?}, {"kind":"text","x","y","text"}]}
+  on a 100 × 60 canvas (y down); plain-text labels.
 
 ${MATH_CHECK_RULES}
 

@@ -5,10 +5,20 @@ import { SceneBadge } from "@/components/Badges";
 import { ReportButton } from "@/components/ReportButton";
 import { RichText } from "@/components/Tex";
 import { SceneRenderer, TEMPLATE_LABEL } from "@/components/templates";
-import { speak, splitSentences, type SpeakHandle, type VoiceMode } from "@/lib/client/narration";
+import { prefetchAudio, preloadVoices, speak, splitSentences, type SpeakHandle, type VoiceMode } from "@/lib/client/narration";
 import type { Lesson, VerifiedScene } from "@/lib/schema/lesson";
 
-const SPEEDS = [0.75, 1, 1.25] as const;
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+type Speed = (typeof SPEEDS)[number];
+
+function savedSpeed(): Speed {
+  try {
+    const v = Number(localStorage.getItem("dv:speed"));
+    return (SPEEDS as readonly number[]).includes(v) ? (v as Speed) : 1.25;
+  } catch {
+    return 1.25;
+  }
+}
 
 export interface PlayerProps {
   lesson: Omit<Lesson, "scenes">;
@@ -24,9 +34,26 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const [speed, setSpeedState] = useState<Speed>(1.25);
   const [captions, setCaptions] = useState(true);
   const [voice, setVoice] = useState<VoiceMode>("browser");
+  const setSpeed = (s: Speed) => {
+    setSpeedState(s);
+    try {
+      localStorage.setItem("dv:speed", String(s));
+    } catch {}
+  };
+
+  // After hydration: restore the student's speed, warm up voices, prefer the natural server voice.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSpeedState(savedSpeed());
+    preloadVoices();
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (serverTts) setVoice((v) => (v === "browser" ? "server" : v));
+  }, [serverTts]);
   const [sentence, setSentence] = useState(0);
   const [synced, setSynced] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -42,6 +69,14 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
     sentenceRef.current = sentence;
   }, [sentence]);
   const handle = useRef<SpeakHandle | null>(null);
+
+  // Fetch the natural voice for this scene and the next while the current one plays.
+  useEffect(() => {
+    if (voice !== "server") return;
+    if (scene) prefetchAudio(splitSentences(scene.narration));
+    const nxt = scenes[index + 1];
+    if (nxt) prefetchAudio(splitSentences(nxt.narration));
+  }, [voice, scene, scenes, index]);
 
   useEffect(() => onSceneChange?.(index), [index, onSceneChange]);
 
@@ -284,7 +319,7 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
                 <span>Speed</span>
                 <select
                   value={speed}
-                  onChange={(e) => setSpeed(Number(e.target.value) as (typeof SPEEDS)[number])}
+                  onChange={(e) => setSpeed(Number(e.target.value) as Speed)}
                   className="rounded-md border border-white/15 bg-black/40 px-1 py-1 text-white"
                 >
                   {SPEEDS.map((s) => (
@@ -301,8 +336,8 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
                   onChange={(e) => setVoice(e.target.value as VoiceMode)}
                   className="rounded-md border border-white/15 bg-black/40 px-1 py-1 text-white"
                 >
-                  <option value="browser">On</option>
-                  {serverTts && <option value="server">HD</option>}
+                  {serverTts && <option value="server">Natural</option>}
+                  <option value="browser">{serverTts ? "Browser" : "On"}</option>
                   <option value="silent">Off</option>
                 </select>
               </label>
