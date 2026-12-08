@@ -1,0 +1,37 @@
+-- DoubtVision — Supabase schema. Run in the Supabase SQL editor.
+-- The server uses the service-role key, so RLS stays enabled with no public policies
+-- (browsers never talk to these tables directly).
+
+create table if not exists lessons (
+  id          text primary key,              -- normalised cache key (meaning + level + language)
+  title       text not null,
+  level       text not null,
+  data        jsonb not null,                -- full verified Lesson JSON
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists chat_messages (
+  id          bigserial primary key,
+  lesson_id   text not null,
+  session_id  text not null,
+  role        text not null check (role in ('user', 'assistant')),
+  content     text not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists chat_messages_lesson_idx on chat_messages (lesson_id, created_at);
+
+create table if not exists reports (
+  id          bigserial primary key,
+  lesson_id   text not null,
+  scene_id    text,
+  message_id  text,
+  kind        text not null check (kind in ('scene', 'chat')),
+  note        text not null default '',
+  context     jsonb,
+  created_at  timestamptz not null default now()
+);
+create index if not exists reports_lesson_idx on reports (lesson_id);
+
+alter table lessons enable row level security;
+alter table chat_messages enable row level security;
+alter table reports enable row level security;
