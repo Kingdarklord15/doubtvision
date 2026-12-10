@@ -23,6 +23,13 @@ import type { LocalSceneCheck } from "@/lib/checkers";
  */
 let checkersModule: Promise<typeof import("@/lib/checkers")> | null = null;
 const checkers = () => (checkersModule ??= import("@/lib/checkers"));
+
+/** Starts loading the checkers in the background (called when an uncached lesson begins, behind the LLM calls). */
+export function preloadCheckers(): void {
+  void checkers().catch(() => {
+    checkersModule = null;
+  });
+}
 import type { RunLimited } from "./limiter";
 import type { Timing } from "./timing";
 import {
@@ -295,8 +302,8 @@ export async function reuseCachedScene(
   o: { index: number; checkTimeLimitMs?: number },
 ): Promise<VerifiedScene | null> {
   if (cached.verification.badge === "unverified") return null;
-  const { verification: _old, ...rest } = cached;
-  const scene = { ...rest, id } as Scene;
+  const scene = { ...cached, id } as Scene & { verification?: unknown };
+  delete scene.verification;
   if (!SceneSchema.safeParse(scene).success) return null;
   const { checkSceneLocal } = await checkers();
   const end = ctx.timing?.start("scene.cache", { scene: o.index });

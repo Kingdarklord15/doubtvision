@@ -38,7 +38,7 @@ import { timedLlm, type Timing } from "./timing";
 import { checkTimeLimitMs } from "@/lib/checkers/deadline";
 import { outlineText } from "@/lib/prompts/scene";
 import { sceneCacheKey } from "./scene-cache";
-import { repairScene, reuseCachedScene, runReviewer, verifyScene, verifyScenes, verifySceneSolo, type VerifyContext } from "./verify";
+import { preloadCheckers, repairScene, reuseCachedScene, runReviewer, verifyScene, verifyScenes, verifySceneSolo, type VerifyContext } from "./verify";
 
 export interface LessonRequest {
   doubt: string;
@@ -113,6 +113,7 @@ export async function generateLesson(req: LessonRequest, deps: LessonDeps, emitR
   }
 
   await emit({ type: "status", stage: "writing", message: "Writing script…" });
+  preloadCheckers(); // math.js loads while the first LLM calls are in flight, not on scene 1's critical path
   const lesson =
     (await plannedLesson(id, req, deps, emit)) ?? (await streamLesson(id, req, deps, emit)) ?? (await blockingLesson(id, req, deps, emit));
 
