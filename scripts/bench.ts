@@ -12,8 +12,11 @@
  *   demo  The offline demo provider (fixed ~250 ms per call, canned lessons).
  *   sim   Canned demo output, but every call waits like a model would:
  *         time-to-first-token + output tokens / tokens-per-second (tunable with
- *         SIM_TTFT_MS, SIM_TPS, SIM_REVIEW_TTFT_MS, SIM_REVIEW_TPS). Use it to compare
- *         pipeline shapes, not to predict real numbers.
+ *         SIM_TTFT_MS, SIM_TPS, SIM_REVIEW_TTFT_MS, SIM_REVIEW_TPS). Prompt caching is
+ *         modelled OpenAI/Anthropic-style: a static system prompt of ≥ 1024 tokens counts
+ *         as cached input once an EARLIER call with the same prefix has started answering
+ *         (calls fired at the same moment all miss). SIM_CACHE=0 turns it off.
+ *         Use it to compare pipeline shapes, not to predict real numbers.
  *
  * Every doubt runs twice: once on an empty cache ("uncached") and once more
  * against the same store ("cached"). TTFS = start of clarify → first scene emitted.
@@ -80,11 +83,18 @@ export function simClient(): LlmClient {
   const draft = { ttft: num("SIM_TTFT_MS", 700), tps: num("SIM_TPS", 120) };
   const review = { ttft: num("SIM_REVIEW_TTFT_MS", 900), tps: num("SIM_REVIEW_TPS", 80) };
   const speed = (req: LlmRequest) => (req.role === "review" ? review : draft);
-  const usage = (req: LlmRequest, text: string) =>
+  const cacheOn = process.env.SIM_CACHE !== "0";
+  const warm = new Set<string>(); // static prefixes some earlier call has already cached
+  const cachedFor = (req: LlmRequest) => {
+    const t = estimateTokens(req.instructions);
+    return cacheOn && t >= 1024 && warm.has(req.instructions) ? t : 0;
+  };
+  const usage = (req: LlmRequest, text: string, cached: number) =>
     req.onUsage?.({
       model: `sim-${req.role}`,
       inputTokens: estimateTokens(req.instructions + (req.prompt ?? "")),
       outputTokens: estimateTokens(text),
+      cachedInputTokens: cached,
       estimated: true,
     });
   const abortable = (ms: number, signal?: AbortSignal) =>
@@ -99,20 +109,25 @@ export function simClient(): LlmClient {
     async generate(req) {
       const text = demoReply(req);
       const s = speed(req);
-      await abortable(s.ttft + (estimateTokens(text) / s.tps) * 1000, req.signal);
-      usage(req, text);
+      const cached = cachedFor(req);
+      await abortable(s.ttft, req.signal);
+      warm.add(req.instructions);
+      await abortable((estimateTokens(text) / s.tps) * 1000, req.signal);
+      usage(req, text, cached);
       return text;
     },
     async *stream(req) {
       const text = demoReply(req);
       const s = speed(req);
+      const cached = cachedFor(req);
       await abortable(s.ttft, req.signal);
+      warm.add(req.instructions);
       const step = 40; // ~10 tokens per chunk
       for (let i = 0; i < text.length; i += step) {
         await abortable((estimateTokens(text.slice(i, i + step)) / s.tps) * 1000, req.signal);
         yield text.slice(i, i + step);
       }
-      usage(req, text);
+      usage(req, text, cached);
     },
   };
 }

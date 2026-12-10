@@ -5,9 +5,12 @@
  * symbolic/numeric/units checks. It catches what algebra checkers cannot:
  * wrong definitions, skipped steps, confusing analogies, level mismatch.
  * Output must match ReviewSchema.
+ *
+ * REVIEWER_SYSTEM is below the providers' minimum cacheable size (~1024 tokens),
+ * so only the requested level's guide is sent, in the variable part.
  */
 import type { Level } from "@/lib/schema/lesson";
-import { JSON_ONLY, LEVEL_GUIDE, LEVEL_GUIDE_ALL } from "./shared";
+import { JSON_ONLY, LEVEL_GUIDE } from "./shared";
 
 export const REVIEWER_SYSTEM = `
 You are a strict, experienced maths/physics examiner reviewing a short animated lesson script
@@ -30,8 +33,6 @@ The automatic checkers already verify algebra in "math" items; focus on meaning 
 but do flag a mathematically false statement in narration or onScreen text.
 Set "pass": true when there are no issues.
 
-${LEVEL_GUIDE_ALL}
-
 JSON shape (compact): {"pass": boolean, "issues": [{"sceneId": str, "kind": str, "problem": str}]}
 Keep each "problem" specific and actionable (≤ 40 words), saying what is wrong and what is right.
 ${JSON_ONLY}
@@ -48,7 +49,7 @@ export function reviewerPrompt(args: { level: Level; meaning: string; lessonJson
 /** One scene at a time, with the outline as context (per-scene pipeline). */
 export function sceneReviewerPrompt(args: { level: Level; meaning: string; outline: string; sceneJson: string }): string {
   return [
-    `Level: ${args.level}`,
+    `Level: ${args.level} — ${LEVEL_GUIDE[args.level]}`,
     `Topic being explained: ${args.meaning}`,
     `LESSON OUTLINE (context only):\n${args.outline}`,
     `SCENE TO REVIEW:\n${args.sceneJson}`,

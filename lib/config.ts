@@ -53,12 +53,12 @@ export function getConfig() {
       clarify: process.env.CLARIFY_MODEL || process.env.DRAFT_MODEL || defaults.draft,
     },
     maxTokens: {
-      clarify: int("MAX_TOKENS_CLARIFY", 400),
+      clarify: int("MAX_TOKENS_CLARIFY", 300),
       lesson: int("MAX_TOKENS_LESSON", 4000),
       plan: int("MAX_TOKENS_PLAN", 900),
       scene: int("MAX_TOKENS_SCENE", 1400),
-      repair: int("MAX_TOKENS_REPAIR", 1200),
-      review: int("MAX_TOKENS_REVIEW", 1200),
+      repair: int("MAX_TOKENS_REPAIR", 1000),
+      review: int("MAX_TOKENS_REVIEW", 700),
       chat: int("MAX_TOKENS_CHAT", 700),
     },
     rateLimit: {

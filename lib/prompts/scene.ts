@@ -10,7 +10,7 @@
  * byte-identical across requests; scenePrompt() holds everything that varies.
  */
 import type { Level, SceneStub } from "@/lib/schema/lesson";
-import { JSON_ONLY, LEVEL_GUIDE_ALL, MATH_CHECK_RULES, languageLine } from "./shared";
+import { JSON_ONLY, LEVEL_GUIDE_ALL, MATH_CHECK_RULES, TEMPLATE_CATALOGUE, languageLine } from "./shared";
 
 export const SCENE_SYSTEM = `
 You write ONE scene of a short animated maths/physics lesson for Indian students. Accuracy beats flashiness.
@@ -25,22 +25,7 @@ RULES
 - Title scene (s1): heading + subheading; the narration starts by saying what is being explained.
 - Labels in diagrams are plain text (m₁, r², θ), not LaTeX. Keep shapes inside the canvas.
 
-TEMPLATES and their "onScreen" shape:
-- "title":          {"heading": str, "subheading"?: str}
-- "concept":        {"heading": str, "keywords": [1–4 short str], "formula"?: LaTeX, "analogy"?: str}
-- "equationSteps":  {"heading": str, "stepNotes"?: [short note per math item]}   (steps come from "math"; ≥ 1 item)
-- "graph":          {"heading": str, "fn": math.js expr in x, "label": LaTeX, "xRange": [a,b], "yRange"?: [c,d], "points"?: [{"x": num, "label"?: str}]}
-                    MUST have one math item: display "y = <LaTeX>", check "y = <same fn>", type "relation".
-- "comparison":     {"heading": str, "left": {"title": str, "items": [str]}, "right": {"title": str, "items": [str]}}
-- "example":        {"heading": str, "given": [str], "find": str, "answer"?: str}
-- "commonMistake":  {"heading": str, "wrong": str, "right": str, "why": str}
-- "recap":          {"heading": str, "points": [1–5 short str]}
-- "diagram":        {"heading": str, "caption"?: str, "elements": [≤ 8]} on a 100 × 60 canvas (x 0–100 →, y 0–60 ↓),
-                    drawn one by one with the voice, in the order you talk about them:
-                    {"kind":"circle","x","y","r","label"?,"filled"?}  {"kind":"rect","x","y","w","h","label"?}
-                    {"kind":"arrow","from":[x,y],"to":[x,y],"label"?}  {"kind":"line","from","to","label"?,"dashed"?}
-                    {"kind":"arc","x","y","r","label"?,"dashed"?}  {"kind":"text","x","y","text"}
-                    optional "color": "accent"|"teal"|"white"|"muted"|"rose"
+${TEMPLATE_CATALOGUE}
 
 ${MATH_CHECK_RULES}
 
