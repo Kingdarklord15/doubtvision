@@ -37,6 +37,9 @@ export function createProviderClient(provider: Exclude<ProviderName, "demo">): L
     ...(provider === "google"
       ? { providerOptions: { google: { thinkingConfig: { thinkingLevel: (process.env.GOOGLE_THINKING_LEVEL || "low") as "low" } } } }
       : {}),
+    // OpenAI reasoning models: minimal effort for small classification/outline calls
+    // (non-reasoning models ignore it with a warning).
+    ...(provider === "openai" && req.effort === "low" ? { providerOptions: { openai: { reasoningEffort: "low" } } } : {}),
     ...(req.messages ? { messages: req.messages } : { prompt: req.prompt ?? "" }),
   });
 

@@ -13,6 +13,8 @@ import type { LessonEvent } from "@/lib/schema/events";
 import { LevelSchema } from "@/lib/schema/lesson";
 import { getStore } from "@/lib/storage";
 import { lessonKey } from "@/lib/cache-key";
+import { isServableLesson } from "@/lib/pipeline/cache";
+import { takeSpeculativePlan, speculativeKey } from "@/lib/pipeline/speculative";
 import { Timing } from "@/lib/pipeline/timing";
 
 export const maxDuration = 120; // seconds (Vercel function limit for this route)
@@ -36,8 +38,7 @@ export async function POST(req: Request) {
   // Rate-limit real generations only: a fully checked cached lesson is free.
   const id = lessonKey(body.topicKey || body.meaning, body.level, body.language);
   const cached = await store.getLesson(id).catch(() => null);
-  const cacheHit =
-    (cached && !!cached.demo === isDemoMode() && cached.scenes.every((s) => s.verification.badge !== "unverified")) ?? false;
+  const cacheHit = isServableLesson(cached, isDemoMode());
   if (!cacheHit) {
     const rl = rateLimit(req, "lesson", cfg.rateLimit.lessonPerHour);
     if (!rl.ok) return tooMany(rl.retryAfterSec);
@@ -57,6 +58,8 @@ export async function POST(req: Request) {
             demo: isDemoMode(),
             maxTokens: cfg.maxTokens,
             timing,
+            // Plan started speculatively by /api/clarify for this doubt (same instance only).
+            plan: cacheHit ? null : takeSpeculativePlan(speculativeKey(body.doubt, body.level, body.language)),
           },
           emit,
         );

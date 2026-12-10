@@ -1,5 +1,5 @@
 export type LlmTask = "clarify" | "plan" | "scene" | "lesson" | "repair" | "review" | "chat" | "miniScene";
-export type LlmRole = "draft" | "review" | "chat";
+export type LlmRole = "draft" | "review" | "chat" | "clarify";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -15,6 +15,8 @@ export interface LlmRequest {
   messages?: ChatMessage[];
   maxTokens: number;
   temperature?: number;
+  /** "low" = ask the provider for minimal reasoning/thinking (clarify, plan). */
+  effort?: "low";
   /** Structured input used only by the offline demo provider. */
   demoInput?: unknown;
   signal?: AbortSignal;

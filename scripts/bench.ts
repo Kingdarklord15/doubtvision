@@ -26,6 +26,7 @@ import { getLlm } from "@/lib/llm";
 import { estimateTokens, type LlmClient, type LlmRequest } from "@/lib/llm/types";
 import { runClarify, topicKeyFor } from "@/lib/pipeline/clarify";
 import { generateLesson } from "@/lib/pipeline/lesson";
+import { makePlan } from "@/lib/pipeline/plan";
 import { Timing, timedLlm, type TimingSummary } from "@/lib/pipeline/timing";
 import type { LessonEvent } from "@/lib/schema/events";
 import type { Lesson, Level } from "@/lib/schema/lesson";
@@ -131,18 +132,24 @@ async function runOnce(llm: LlmClient, store: Store, doubt: string, level: Level
   const tl = timedLlm(llm, timing);
   // Clarify the way the home page does (later versions may skip the LLM here).
   const c0 = performance.now();
-  const clarify = await runClarify({ doubt, history: [], level, language: "en" } as Parameters<typeof runClarify>[0], {
-    llm: tl,
-    maxTokens: cfg.maxTokens.clarify,
-    store,
-  } as Parameters<typeof runClarify>[1]);
+  const outcome = await runClarify(
+    { doubt, history: [], level, language: "en" },
+    {
+      llm: tl,
+      maxTokens: cfg.maxTokens.clarify,
+      store,
+      demo,
+      speculatePlan: (signal) => makePlan({ doubt, meaning: doubt, level, language: "en" }, tl, cfg.maxTokens.plan, signal),
+    },
+  );
+  const clarify = outcome.result;
   const clarifyMs = performance.now() - c0;
   // Ambiguous: behave like "Skip" (most likely meaning).
   const meaning = clarify.mostLikely;
   const events: LessonEvent[] = [];
   await generateLesson(
     { doubt, meaning, topicKey: topicKeyFor(clarify), level, language: "en" },
-    { llm, store, demo, maxTokens: cfg.maxTokens, timing } as Parameters<typeof generateLesson>[1],
+    { llm, store, demo, maxTokens: cfg.maxTokens, timing, plan: outcome.speculative ?? null },
     (e) => void events.push(e),
   );
   timing.end();
@@ -160,7 +167,8 @@ async function runOnce(llm: LlmClient, store: Store, doubt: string, level: Level
   };
 }
 
-const fmt = (ms: number | null) => (ms === null ? "–" : ms >= 10000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`);
+const fmt = (ms: number | null) =>
+  ms === null || Number.isNaN(ms) ? "–" : ms < 1 ? "<1 ms" : ms >= 10000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
 
 async function main() {
   const cfg = getConfig();

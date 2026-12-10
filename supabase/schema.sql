@@ -35,3 +35,11 @@ create index if not exists reports_lesson_idx on reports (lesson_id);
 alter table lessons enable row level security;
 alter table chat_messages enable row level security;
 alter table reports enable row level security;
+
+-- Doubts the clarify model judged clear (lets identical doubts skip the clarify LLM call).
+create table if not exists doubt_aliases (
+  key text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table doubt_aliases enable row level security;

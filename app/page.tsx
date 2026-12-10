@@ -60,7 +60,7 @@ export default function Home() {
       const res = await fetch("/api/clarify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ doubt: d, history: getSessionDoubts() }),
+        body: JSON.stringify({ doubt: d, history: getSessionDoubts(), level, language: "en" }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "Couldn't understand that doubt. Try again?");

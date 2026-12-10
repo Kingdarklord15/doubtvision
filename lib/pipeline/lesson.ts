@@ -28,6 +28,7 @@ import {
   type VerifiedScene,
 } from "@/lib/schema/lesson";
 import type { Store } from "@/lib/storage";
+import { isServableLesson } from "./cache";
 import { concurrencyFromEnv, createLimiter } from "./limiter";
 import { createOrderedEmitter } from "./ordered";
 import { DEFAULT_MAX_TOKENS_PLAN, DEFAULT_MAX_TOKENS_SCENE, draftScene, makePlan, outlineOf, titleStub } from "./plan";
@@ -51,6 +52,8 @@ export interface LessonDeps {
   store: Store;
   demo: boolean;
   maxTokens: { lesson: number; repair: number; review: number; plan?: number; scene?: number };
+  /** A plan already in flight (speculative plan started during clarify). null result = plan afresh. */
+  plan?: Promise<LessonPlan | null> | null;
   /** Max parallel LLM calls per lesson (scene 1 is never throttled). Default: LESSON_CONCURRENCY or 4. */
   concurrency?: number;
   /** Optional per-request timing (spans for every stage + token usage). */
@@ -78,9 +81,8 @@ export async function generateLesson(req: LessonRequest, deps: LessonDeps, emitR
   const id = lessonKey(req.topicKey || req.meaning, req.level, req.language);
 
   const cached = await deps.store.getLesson(id).catch(() => null);
-  // Serve from cache only when fully checked (so a lesson with an "unverified"
-  // scene gets a fresh attempt next time), and never across demo/real mode.
-  if (cached && !!cached.demo === deps.demo && cached.scenes.every((s) => s.verification.badge !== "unverified")) {
+  // Serve from cache only when fully checked, and never across demo/real mode.
+  if (isServableLesson(cached, deps.demo)) {
     await emit({ type: "status", stage: "cache", message: "Found a ready lesson" });
     const { scenes, ...meta } = cached;
     await emit({ type: "meta", lesson: meta, sceneCount: scenes.length });
@@ -111,10 +113,13 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
   const title = titleStub(req.meaning);
   const checkLimit = checkTimeLimitMs();
 
-  const planP = makePlan(planReq, deps.llm, deps.maxTokens.plan ?? DEFAULT_MAX_TOKENS_PLAN).catch((e) => {
-    console.error("[lesson] plan failed:", (e as Error).message);
-    return null;
-  });
+  const freshPlan = () =>
+    makePlan(planReq, deps.llm, deps.maxTokens.plan ?? DEFAULT_MAX_TOKENS_PLAN).catch((e) => {
+      console.error("[lesson] plan failed:", (e as Error).message);
+      return null;
+    });
+  // Reuse the speculative plan from clarify when there is one; plan afresh if it failed or was aborted.
+  const planP: Promise<LessonPlan | null> = deps.plan ? deps.plan.then((p) => p ?? freshPlan()) : freshPlan();
 
   const baseMeta = (): Meta => ({
     title: req.meaning.slice(0, 120),
