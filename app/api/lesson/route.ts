@@ -13,6 +13,7 @@ import type { LessonEvent } from "@/lib/schema/events";
 import { LevelSchema } from "@/lib/schema/lesson";
 import { getStore } from "@/lib/storage";
 import { lessonKey } from "@/lib/cache-key";
+import { Timing } from "@/lib/pipeline/timing";
 
 export const maxDuration = 120; // seconds (Vercel function limit for this route)
 
@@ -25,6 +26,7 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
+  const timing = new Timing();
   const cfg = getConfig();
   const body = await parseBody(req, Body);
   if (body instanceof Response) return body;
@@ -54,12 +56,22 @@ export async function POST(req: Request) {
             store,
             demo: isDemoMode(),
             maxTokens: cfg.maxTokens,
+            timing,
           },
           emit,
         );
       } catch (e) {
         emit({ type: "error", message: friendlyError(e) });
       } finally {
+        timing.end();
+        console.info(timing.line(`lesson ${id}`));
+        if (process.env.NODE_ENV !== "production") {
+          try {
+            emit({ type: "timings", summary: timing.summary(), spans: timing.spans });
+          } catch {
+            /* client went away */
+          }
+        }
         controller.close();
       }
     },

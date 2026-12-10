@@ -13,6 +13,7 @@ import { checkSceneLocal, type CheckContext } from "@/lib/checkers";
 import { generateValidated, type LlmClient } from "@/lib/llm";
 import { REPAIR_SYSTEM, repairPrompt } from "@/lib/prompts/repair";
 import { REVIEWER_SYSTEM, reviewerPrompt } from "@/lib/prompts/reviewer";
+import type { Timing } from "./timing";
 import {
   ReviewSchema,
   SceneSchema,
@@ -33,6 +34,14 @@ export interface VerifyContext extends CheckContext {
   meaning: string;
   lessonTitle: string;
   maxTokens: { repair: number; review: number };
+  timing?: Timing;
+}
+
+function timedChecks(ctx: VerifyContext, scene: Scene) {
+  const end = ctx.timing?.start("scene.checks");
+  const r = checkSceneLocal(scene, ctx);
+  end?.();
+  return r;
 }
 
 type ReviewOutcome = { ok: true; review: Review } | { ok: false; error: string };
@@ -52,6 +61,7 @@ export async function runReviewer(ctx: VerifyContext, scenes: Scene[], extra?: {
         }),
         maxTokens: ctx.maxTokens.review,
         temperature: 0,
+        trace: { stage: "review" },
       },
       ReviewSchema,
     );
@@ -85,6 +95,7 @@ export async function repairScene(ctx: VerifyContext, scene: Scene, errors: stri
         maxTokens: ctx.maxTokens.repair,
         temperature: 0.2,
         demoInput: { scene },
+        trace: { stage: "scene.repair" },
       },
       SceneSchema,
     );
@@ -97,7 +108,7 @@ export async function repairScene(ctx: VerifyContext, scene: Scene, errors: stri
 /** Checks + repairs one scene. `review` is the lesson-level review (or null to review this scene alone). */
 export async function verifyScene(ctx: VerifyContext, scene: Scene, review: ReviewOutcome | null): Promise<VerifiedScene> {
   let current = scene;
-  let local = checkSceneLocal(current, ctx);
+  let local = timedChecks(ctx, current);
   let rev = review ?? (await runReviewer(ctx, [current]));
   let reviewIssues = issuesFor(rev, current.id);
   let attempts = 0;
@@ -108,7 +119,7 @@ export async function verifyScene(ctx: VerifyContext, scene: Scene, review: Revi
     if (!fixed) continue;
     const hadReviewIssues = reviewIssues.length > 0;
     current = fixed;
-    local = checkSceneLocal(current, ctx);
+    local = timedChecks(ctx, current);
     if (hadReviewIssues) {
       // Re-review only this scene with the strict reviewer.
       rev = await runReviewer(ctx, [current]);

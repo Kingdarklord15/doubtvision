@@ -5,10 +5,10 @@
 import { z } from "zod";
 import { friendlyError, parseBody } from "@/lib/api";
 import { getConfig } from "@/lib/config";
-import { generateValidated, getLlm } from "@/lib/llm";
-import { CLARIFY_SYSTEM, clarifyPrompt } from "@/lib/prompts/clarify";
+import { getLlm } from "@/lib/llm";
+import { runClarify } from "@/lib/pipeline/clarify";
+import { Timing, timedLlm } from "@/lib/pipeline/timing";
 import { rateLimit, tooMany } from "@/lib/ratelimit";
-import { ClarifyResultSchema } from "@/lib/schema/lesson";
 
 const Body = z.object({
   doubt: z.string().trim().min(2).max(300),
@@ -22,24 +22,11 @@ export async function POST(req: Request) {
   const body = await parseBody(req, Body);
   if (body instanceof Response) return body;
 
+  const timing = new Timing();
   try {
-    const result = await generateValidated(
-      getLlm(),
-      {
-        task: "clarify",
-        role: "draft",
-        instructions: CLARIFY_SYSTEM,
-        prompt: clarifyPrompt(body.doubt, body.history),
-        maxTokens: cfg.maxTokens.clarify,
-        temperature: 0,
-        demoInput: { doubt: body.doubt, history: body.history },
-      },
-      ClarifyResultSchema,
-    );
-    // Guard: an "ambiguous" answer without options is treated as clear.
-    if (result.status === "ambiguous" && result.options.length < 2) {
-      return Response.json({ ...result, status: "clear", options: [] });
-    }
+    const result = await runClarify(body, { llm: timedLlm(getLlm(), timing), maxTokens: cfg.maxTokens.clarify });
+    timing.end();
+    console.info(timing.line("clarify"));
     return Response.json(result);
   } catch (e) {
     return Response.json({ error: friendlyError(e) }, { status: 502 });

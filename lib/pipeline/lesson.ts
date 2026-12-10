@@ -24,6 +24,7 @@ import {
 } from "@/lib/schema/lesson";
 import type { Store } from "@/lib/storage";
 import { createLessonStreamParser } from "./stream-parser";
+import { timedLlm, type Timing } from "./timing";
 import { repairScene, runReviewer, verifyScene, verifyScenes, type VerifyContext } from "./verify";
 
 export interface LessonRequest {
@@ -40,6 +41,8 @@ export interface LessonDeps {
   store: Store;
   demo: boolean;
   maxTokens: { lesson: number; repair: number; review: number };
+  /** Optional per-request timing (spans for every stage + token usage). */
+  timing?: Timing;
 }
 
 type Emit = (e: LessonEvent) => void | Promise<void>;
@@ -53,7 +56,13 @@ const FALLBACK_PRACTICE = {
   answer: "Compare your explanation with the recap scene. Ask the tutor if any step is unclear.",
 };
 
-export async function generateLesson(req: LessonRequest, deps: LessonDeps, emit: Emit) {
+export async function generateLesson(req: LessonRequest, deps: LessonDeps, emitRaw: Emit) {
+  const timing = deps.timing;
+  if (timing) deps = { ...deps, llm: timedLlm(deps.llm, timing) };
+  const emit: Emit = (e) => {
+    if (e.type === "scene" && e.index === 0) timing?.mark("firstScene");
+    return emitRaw(e);
+  };
   const id = lessonKey(req.topicKey || req.meaning, req.level, req.language);
 
   const cached = await deps.store.getLesson(id).catch(() => null);
@@ -155,6 +164,7 @@ async function streamLesson(id: string, req: LessonRequest, deps: LessonDeps, em
           subject: header.subject,
           units: header.units,
           maxTokens: deps.maxTokens,
+          timing: deps.timing,
         };
         await emit({ type: "meta", lesson: meta });
         await emit({ type: "status", stage: "checking", message: "Checking math…" });
@@ -225,6 +235,7 @@ async function blockingLesson(id: string, req: LessonRequest, deps: LessonDeps, 
       subject: draft.subject,
       units: draft.units,
       maxTokens: deps.maxTokens,
+      timing: deps.timing,
     },
     draftScenes,
     (index, scene) => emit({ type: "scene", index, scene }),

@@ -3,7 +3,7 @@
  * from env vars (see lib/config.ts), so switching providers needs no code change.
  */
 import "server-only";
-import { generateText, streamText, type LanguageModel } from "ai";
+import { generateText, streamText, type LanguageModel, type LanguageModelUsage } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -40,15 +40,32 @@ export function createProviderClient(provider: Exclude<ProviderName, "demo">): L
     ...(req.messages ? { messages: req.messages } : { prompt: req.prompt ?? "" }),
   });
 
+  const report = (req: LlmRequest, u: LanguageModelUsage | undefined) => {
+    if (!req.onUsage || !u) return;
+    req.onUsage({
+      model: cfg.models[req.role],
+      inputTokens: u.inputTokens,
+      outputTokens: u.outputTokens,
+      cachedInputTokens: u.inputTokenDetails?.cacheReadTokens,
+    });
+  };
+
   return {
     name: provider,
+    modelFor: (role) => cfg.models[role],
     async generate(req) {
-      const { text } = await generateText(common(req) as Parameters<typeof generateText>[0]);
+      const { text, usage } = await generateText(common(req) as Parameters<typeof generateText>[0]);
+      report(req, usage);
       return text;
     },
     async *stream(req) {
       const result = streamText(common(req) as Parameters<typeof streamText>[0]);
       for await (const chunk of result.textStream) yield chunk;
+      try {
+        report(req, await result.usage);
+      } catch {
+        /* usage is optional */
+      }
     },
   };
 }

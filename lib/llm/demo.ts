@@ -5,7 +5,7 @@
  * The UI shows a "Demo mode" banner whenever this provider is active.
  */
 import { DEMO_DERIVATIVES, DEMO_KINEMATICS, DEMO_PRODUCT_RULE, DEMO_SAMPLE } from "./demo-lessons";
-import type { LlmClient, LlmRequest } from "./types";
+import { estimateTokens, type LlmClient, type LlmRequest } from "./types";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -106,33 +106,50 @@ function chatReply(req: LlmRequest): string {
   );
 }
 
+/** The demo provider's canned reply for a request (no delay). Also used by the benchmark's simulated provider. */
+export function demoReply(req: LlmRequest): string {
+  switch (req.task) {
+    case "clarify":
+      return JSON.stringify(clarify(req.demoInput as DemoClarifyInput));
+    case "lesson": {
+      const input = req.demoInput as DemoLessonInput;
+      const base = pickLesson(`${input.meaning} ${input.doubt}`);
+      const isSample = base === DEMO_SAMPLE;
+      return JSON.stringify({ ...base, level: isSample ? base.level : input.level });
+    }
+    case "review":
+      return JSON.stringify({ pass: true, issues: [] });
+    case "repair":
+      // The demo cannot really fix a scene; returning it unchanged lets the
+      // pipeline show the honest "⚠ unverified" label.
+      return JSON.stringify((req.demoInput as { scene: unknown }).scene);
+    case "miniScene":
+      return JSON.stringify(miniScene(req.demoInput as DemoMiniInput));
+    case "chat":
+      return chatReply(req);
+  }
+}
+
+function reportEstimate(req: LlmRequest, text: string) {
+  req.onUsage?.({
+    model: "demo",
+    inputTokens: estimateTokens(req.instructions + (req.prompt ?? "") + (req.messages ?? []).map((m) => m.content).join("")),
+    outputTokens: estimateTokens(text),
+    estimated: true,
+  });
+}
+
 export function createDemoClient(): LlmClient {
   async function generate(req: LlmRequest): Promise<string> {
     await sleep(250);
-    switch (req.task) {
-      case "clarify":
-        return JSON.stringify(clarify(req.demoInput as DemoClarifyInput));
-      case "lesson": {
-        const input = req.demoInput as DemoLessonInput;
-        const base = pickLesson(`${input.meaning} ${input.doubt}`);
-        const isSample = base === DEMO_SAMPLE;
-        return JSON.stringify({ ...base, level: isSample ? base.level : input.level });
-      }
-      case "review":
-        return JSON.stringify({ pass: true, issues: [] });
-      case "repair":
-        // The demo cannot really fix a scene; returning it unchanged lets the
-        // pipeline show the honest "⚠ unverified" label.
-        return JSON.stringify((req.demoInput as { scene: unknown }).scene);
-      case "miniScene":
-        return JSON.stringify(miniScene(req.demoInput as DemoMiniInput));
-      case "chat":
-        return chatReply(req);
-    }
+    const text = demoReply(req);
+    reportEstimate(req, text);
+    return text;
   }
 
   return {
     name: "demo",
+    modelFor: () => "demo",
     generate,
     async *stream(req) {
       const text = await generate(req);
