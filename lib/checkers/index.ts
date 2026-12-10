@@ -11,7 +11,8 @@
 import type { MathNode } from "mathjs";
 import type { MathItem, Scene, StepResult, Subject } from "@/lib/schema/lesson";
 import { latexParts } from "./latex";
-import { freeSymbols, math, parseEquation, splitEquals } from "./mathjs";
+import { CHECK_TIMEOUT_MESSAGE, CheckTimeout, pastDeadline, withDeadline } from "./deadline";
+import { derivativeText, freeSymbols, math, parse, parseEquation, splitEquals } from "./mathjs";
 import { numericEquivalent, symbolicDifference, type Verdict } from "./numeric";
 import { checkUnits } from "./units";
 
@@ -33,7 +34,7 @@ function identity(lhs: string, rhs: string, what: string): Core {
   const sym = symbolicDifference(lhs, rhs);
   const num = numericEquivalent(lhs, rhs);
   const details = [`symbolic: ${sym.detail}`, `numeric: ${num.detail}`];
-  const symbols = new Set([...freeSymbols(math.parse(lhs)), ...freeSymbols(math.parse(rhs))]);
+  const symbols = new Set([...freeSymbols(parse(lhs)), ...freeSymbols(parse(rhs))]);
   if (num.verdict === "fail" || sym.verdict === "fail") {
     return { verdict: "fail", details, errors: [`${what} is false: ${num.verdict === "fail" ? num.detail : sym.detail}`], symbols };
   }
@@ -68,11 +69,11 @@ function coreCheck(item: MathItem): Core {
       const m = parts[0].match(/^d\s*\/\s*d([A-Za-z]\w*)\s*\(([\s\S]*)\)$/);
       if (!m) throw new Error(`derivative check must look like "d/dx (f) = g", got "${parts[0]}"`);
       const [, v, f] = m;
-      const d = math.derivative(f, v).toString();
+      const d = derivativeText(f, v);
       const r = identity(d, parts[1], `derivative of ${f}`);
       r.details.unshift(`computed d/d${v}: ${d}`);
       r.symbols.add(v);
-      for (const s of freeSymbols(math.parse(f))) r.symbols.add(s);
+      for (const s of freeSymbols(parse(f))) r.symbols.add(s);
       return { ...r, target: { kind: "value", expr: parts[1], f: { variable: v, expr: f } } };
     }
     case "solve": {
@@ -156,7 +157,7 @@ function displayMatches(item: MathItem, core: Core): { ok: boolean; detail: stri
       continue;
     }
     if (k === 0 && parts.length > 1) {
-      const sym = p.expr ? isSymbol(math.parse(p.expr)) : null;
+      const sym = p.expr ? isSymbol(parse(p.expr)) : null;
       if (!p.expr || (sym && !core.symbols.has(sym))) continue; // a label like "v" or "f'(\pi)"
       if (t.f) {
         // first part of a derivative display that isn't d/dx(...) — e.g. "y'" — treat as label
@@ -176,6 +177,7 @@ export function checkMathItem(item: MathItem, ctx: CheckContext): StepResult {
   try {
     core = coreCheck(item);
   } catch (e) {
+    if (e instanceof CheckTimeout) throw e;
     return {
       status: "unverified",
       details: [],
@@ -189,6 +191,7 @@ export function checkMathItem(item: MathItem, ctx: CheckContext): StepResult {
   try {
     disp = displayMatches(item, core);
   } catch (e) {
+    if (e instanceof CheckTimeout) throw e;
     disp = { ok: false, detail: `could not compare display: ${(e as Error).message}` };
   }
   details.push(`display: ${disp.detail}`);
@@ -215,7 +218,7 @@ export function checkGraph(scene: Extract<Scene, { template: "graph" }>): string
   if (!(x1 > x0)) return [`Graph xRange [${x0}, ${x1}] is invalid`];
   let fnNode: MathNode;
   try {
-    fnNode = math.parse(fn);
+    fnNode = parse(fn);
   } catch (e) {
     return [`Graph fn "${fn}" is not valid math.js: ${(e as Error).message}`];
   }
@@ -236,10 +239,10 @@ export function checkGraph(scene: Extract<Scene, { template: "graph" }>): string
   if (finite < 30) errors.push(`Graph fn "${fn}" is undefined over most of x in [${x0}, ${x1}]`);
 
   const toX = (expr: string): MathNode | null => {
-    const node = math.parse(expr);
+    const node = parse(expr);
     const vars = [...freeSymbols(node)];
     if (vars.length > 1) return null;
-    return vars.length === 1 && vars[0] !== "x" ? substitute(node, vars[0], math.parse("x")) : node;
+    return vars.length === 1 && vars[0] !== "x" ? substitute(node, vars[0], parse("x")) : node;
   };
   const sameAsFn = (expr: string) => {
     const n = toX(expr);
@@ -253,6 +256,7 @@ export function checkGraph(scene: Extract<Scene, { template: "graph" }>): string
     const { rhsText } = parseEquation(item.check);
     if (!sameAsFn(rhsText)) errors.push(`Plotted fn "${fn}" does not equal the equation "${item.check}"`);
   } catch (e) {
+    if (e instanceof CheckTimeout) throw e;
     errors.push(`Graph equation "${item.check}" unreadable: ${(e as Error).message}`);
   }
   const labelParts = latexParts(label);
@@ -265,20 +269,51 @@ export function checkGraph(scene: Extract<Scene, { template: "graph" }>): string
 export interface LocalSceneCheck {
   steps: StepResult[];
   errors: string[];
+  /** True when at least one check hit the time cap (those steps are "unverified: check timed out"). */
+  timedOut?: boolean;
 }
 
-export function checkSceneLocal(scene: Scene, ctx: CheckContext): LocalSceneCheck {
-  const steps = scene.math.map((m) => checkMathItem(m, ctx));
-  const errors: string[] = [];
-  steps.forEach((s, i) => s.errors.forEach((e) => errors.push(`Math step ${i + 1}: ${e}`)));
-  if (scene.template === "graph") {
-    const g = checkGraph(scene);
-    errors.push(...g);
-    if (!g.length && steps[0] && steps[0].status !== "unverified") {
-      steps[0] = { ...steps[0], status: "verified", details: [...steps[0].details, "graph: plot matches the equation shown"] };
-    } else if (g.length && steps[0]) {
-      steps[0] = { ...steps[0], status: "unverified", errors: [...steps[0].errors, ...g] };
+export { checkTimeLimitMs } from "./deadline";
+
+const timedOutStep = (limitMs: number): StepResult => ({
+  status: "unverified",
+  details: [],
+  errors: [`${CHECK_TIMEOUT_MESSAGE} (over ${limitMs} ms)`],
+});
+
+/**
+ * Runs every check for one scene. With a time limit, checks that run past it
+ * stop and are marked "unverified: check timed out" instead of hanging.
+ */
+export function checkSceneLocal(scene: Scene, ctx: CheckContext, opts: { timeLimitMs?: number } = {}): LocalSceneCheck {
+  const limit = opts.timeLimitMs ?? Number.POSITIVE_INFINITY;
+  return withDeadline(performance.now() + limit, () => {
+    let timedOut = false;
+    const guarded = <T>(fn: () => T, onTimeout: () => T): T => {
+      if (pastDeadline()) {
+        timedOut = true;
+        return onTimeout();
+      }
+      try {
+        return fn();
+      } catch (e) {
+        if (!(e instanceof CheckTimeout)) throw e;
+        timedOut = true;
+        return onTimeout();
+      }
+    };
+    const steps = scene.math.map((m) => guarded(() => checkMathItem(m, ctx), () => timedOutStep(limit)));
+    const errors: string[] = [];
+    steps.forEach((s, i) => s.errors.forEach((e) => errors.push(`Math step ${i + 1}: ${e}`)));
+    if (scene.template === "graph") {
+      const g = guarded(() => checkGraph(scene), () => [`Graph: ${CHECK_TIMEOUT_MESSAGE} (over ${limit} ms)`]);
+      errors.push(...g);
+      if (!g.length && steps[0] && steps[0].status !== "unverified") {
+        steps[0] = { ...steps[0], status: "verified", details: [...steps[0].details, "graph: plot matches the equation shown"] };
+      } else if (g.length && steps[0]) {
+        steps[0] = { ...steps[0], status: "unverified", errors: [...steps[0].errors, ...g] };
+      }
     }
-  }
-  return { steps, errors };
+    return { steps, errors, ...(timedOut ? { timedOut } : {}) };
+  });
 }

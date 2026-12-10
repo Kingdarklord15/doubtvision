@@ -1,12 +1,13 @@
 /**
  * LESSON WRITER PROMPT — turns a clarified doubt into a JSON scene script.
  *
+ * FALLBACK ONLY: the main path is plan.ts + scene.ts (one call per scene).
  * Used by /api/lesson with the cheaper "draft" model. The output is validated
  * with LessonDraftSchema (Zod); on failure we retry once with the errors.
  * Every scene then goes through the checkers before a student sees it.
  */
 import type { Level } from "@/lib/schema/lesson";
-import { JSON_ONLY, LEVEL_GUIDE, MATH_CHECK_RULES, languageGuide } from "./shared";
+import { JSON_ONLY, LEVEL_GUIDE_ALL, MATH_CHECK_RULES, TEMPLATE_CATALOGUE, languageLine } from "./shared";
 
 export const LESSON_SYSTEM = `
 You are an experienced Indian maths and physics teacher writing a short animated lesson
@@ -29,27 +30,12 @@ RULES
 - Physics: set "subject":"physics" and give "units" for every symbol used in math checks,
   e.g. {"v":"m/s","u":"m/s","a":"m/s^2","t":"s"}. Use SI units.
 
-TEMPLATES and their "onScreen" shape:
-- "title":          {"heading": str, "subheading"?: str}
-- "concept":        {"heading": str, "keywords": [1–4 short str], "formula"?: LaTeX, "analogy"?: str}
-- "equationSteps":  {"heading": str, "stepNotes"?: [short note per math item]}   ← the steps themselves come from "math"
-- "graph":          {"heading": str, "fn": math.js expr in x, "label": LaTeX, "xRange": [a,b], "yRange"?: [c,d], "points"?: [{"x": num, "label"?: str}]}
-                    A graph scene MUST have one math item: display "y = <LaTeX>", check "y = <same fn>", type "relation".
-- "comparison":     {"heading": str, "left": {"title": str, "items": [str]}, "right": {"title": str, "items": [str]}}
-- "example":        {"heading": str, "given": [str], "find": str, "answer"?: str}
-- "commonMistake":  {"heading": str, "wrong": str, "right": str, "why": str}   (wrong/right may contain $LaTeX$)
-- "recap":          {"heading": str, "points": [1–5 short str]}
-- "diagram":        {"heading": str, "caption"?: str, "elements": [≤ 8 items]} — a simple labelled drawing on a
-                    100 × 60 canvas (x 0–100 left→right, y 0–60 top→bottom). Elements appear one by one with the voice,
-                    so order them in the order you talk about them. Element kinds:
-                    {"kind":"circle","x","y","r","label"?,"filled"?}  {"kind":"rect","x","y","w","h","label"?}
-                    {"kind":"arrow","from":[x,y],"to":[x,y],"label"?}  {"kind":"line","from","to","label"?,"dashed"?}
-                    {"kind":"arc","x","y","r","label"?,"dashed"?} (full circle outline, e.g. an orbit)
-                    {"kind":"text","x","y","text"}       optional "color": "accent"|"teal"|"white"|"muted"|"rose"
-                    Labels are plain text (use unicode like m₁, r², θ, not LaTeX). Keep shapes inside the canvas.
+${TEMPLATE_CATALOGUE}
 Short strings inside onScreen may contain inline math as $...$.
 
 ${MATH_CHECK_RULES}
+
+${LEVEL_GUIDE_ALL}
 
 OUTPUT JSON SHAPE:
 {
@@ -68,8 +54,8 @@ export function lessonPrompt(args: { doubt: string; meaning: string; level: Leve
   return [
     `Student's doubt: """${args.doubt}"""`,
     `Meaning to explain: ${args.meaning}`,
-    `Level: ${args.level} — ${LEVEL_GUIDE[args.level]}`,
-    languageGuide(args.language),
+    `Level: ${args.level}`,
+    languageLine(args.language),
     `Start the title scene by stating what you are explaining (e.g. "Explaining derivatives in calculus…").`,
   ].join("\n");
 }

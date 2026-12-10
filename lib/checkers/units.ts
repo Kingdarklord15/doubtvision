@@ -7,7 +7,7 @@
  * units, e.g. 5 m/s), so purely numeric lines are not units-checked.
  */
 import type { MathNode } from "mathjs";
-import { math, parseEquation, splitEquals } from "./mathjs";
+import { parse, parseEquation, splitEquals } from "./mathjs";
 
 type Dim = number[] | "any";
 const DIMLESS = [0, 0, 0, 0, 0];
@@ -102,7 +102,7 @@ function dimsOf(node: MathNode, sym: (name: string) => Dim, numbersDimless = fal
 export function parseUnit(unit: string): number[] {
   const u = unit.trim().replace(/²/g, "^2").replace(/³/g, "^3").replace(/·/g, "*").replace(/Ω/g, "ohm");
   if (u === "" || u === "1" || u === "-") return DIMLESS;
-  const d = dimsOf(math.parse(u), (name) => {
+  const d = dimsOf(parse(u), (name) => {
     if (!(name in BASE)) throw new UnitsError(`unknown unit "${name}"`);
     return BASE[name];
   }, true);

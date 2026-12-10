@@ -13,7 +13,7 @@ let cached: { key: string; client: LlmClient } | null = null;
 export function getLlm(): LlmClient {
   // Re-check the config each call so adding a key to .env.local takes effect without stale demo mode.
   const { provider, models } = getConfig();
-  const key = `${provider}|${models.draft}|${models.review}|${models.chat}`;
+  const key = `${provider}|${models.draft}|${models.review}|${models.chat}|${models.clarify}`;
   if (cached?.key === key) return cached.client;
   cached = { key, client: provider === "demo" ? createDemoClient() : createProviderClient(provider) };
   return cached.client;
