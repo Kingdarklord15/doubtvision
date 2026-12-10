@@ -1,4 +1,4 @@
-export type LlmTask = "clarify" | "lesson" | "repair" | "review" | "chat" | "miniScene";
+export type LlmTask = "clarify" | "plan" | "scene" | "lesson" | "repair" | "review" | "chat" | "miniScene";
 export type LlmRole = "draft" | "review" | "chat";
 
 export interface ChatMessage {

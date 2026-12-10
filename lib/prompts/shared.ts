@@ -18,6 +18,13 @@ export const LEVEL_GUIDE: Record<Level, string> = {
     "limits and proofs where useful, but still intuition first.",
 };
 
+/**
+ * All level guides in one static block. Prompts that put this in their (cached)
+ * system text only need "Level: class12" in the variable part.
+ */
+export const LEVEL_GUIDE_ALL = `LEVELS (match vocabulary and depth to the requested level):
+${(Object.keys(LEVEL_GUIDE) as Level[]).map((l) => `- ${l}: ${LEVEL_GUIDE[l]}`).join("\n")}`;
+
 export const LEVEL_LABEL: Record<Level, string> = {
   class10: "Class 10",
   class12: "Class 12 / JEE",
@@ -36,6 +43,11 @@ export const LANGUAGE_GUIDE: Record<string, string> = {
 
 export function languageGuide(lang: string): string {
   return LANGUAGE_GUIDE[lang] ?? LANGUAGE_GUIDE.en;
+}
+
+/** One-line language instruction for the variable part of a prompt. */
+export function languageLine(lang: string): string {
+  return `Language: ${lang}. ${languageGuide(lang)}`;
 }
 
 /**
