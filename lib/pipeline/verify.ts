@@ -79,7 +79,7 @@ function issuesFor(review: ReviewOutcome, sceneId: string): string[] {
   return review.review.issues.filter((i) => i.sceneId === sceneId).map((i) => `Reviewer (${i.kind}): ${i.problem}`);
 }
 
-function badgeFor(scene: Scene, steps: StepResult[], issues: string[], reviewed: boolean): SceneBadge {
+export function badgeFor(scene: Scene, steps: StepResult[], issues: string[], reviewed: boolean): SceneBadge {
   if (issues.length || steps.some((s) => s.status === "unverified")) return "unverified";
   if (!reviewed) return "unverified";
   if (steps.length > 0 && steps.every((s) => s.status === "verified")) return "verified";
@@ -270,4 +270,28 @@ export async function verifySceneSolo(ctx: VerifyContext, scene: Scene, o: SoloO
     repairAttempts: attempts,
   };
   return { ...current, verification } as VerifiedScene;
+}
+
+/**
+ * Reuses a cached, fully verified scene for a new lesson. Its deterministic
+ * checks are re-run now (cheap, and guards against checker changes); if they no
+ * longer pass, returns null and the scene is written afresh. The reviewer's
+ * verdict carries over: the stub, level, language, subject and units all match.
+ */
+export function reuseCachedScene(ctx: VerifyContext, cached: VerifiedScene, id: string, o: { index: number; checkTimeLimitMs?: number }): VerifiedScene | null {
+  if (cached.verification.badge === "unverified") return null;
+  const { verification: _old, ...rest } = cached;
+  const scene = { ...rest, id } as Scene;
+  if (!SceneSchema.safeParse(scene).success) return null;
+  const end = ctx.timing?.start("scene.cache", { scene: o.index });
+  const local = checkSceneLocal(scene, ctx, { timeLimitMs: o.checkTimeLimitMs });
+  end?.();
+  if (local.errors.length) return null;
+  const verification: SceneVerification = {
+    badge: badgeFor(scene, local.steps, [], true),
+    steps: local.steps,
+    issues: [],
+    repairAttempts: 0,
+  };
+  return { ...scene, verification } as VerifiedScene;
 }

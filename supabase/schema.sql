@@ -44,6 +44,14 @@ create table if not exists doubt_aliases (
 );
 alter table doubt_aliases enable row level security;
 
+-- Fully verified scenes, reusable when the same outline stub comes up again.
+create table if not exists scene_cache (
+  key text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table scene_cache enable row level security;
+
 -- Optional: natural-voice audio cache (TTS_PROVIDER != none). Create a PRIVATE
 -- Storage bucket named "tts-audio" (Dashboard → Storage → New bucket). Without it,
 -- clips are cached in memory only.

@@ -1,0 +1,10 @@
+{
+  "_help": "Doubts to generate and cache ahead of time with `npm run prewarm`. Each entry is a string or {\"doubt\", \"level\"?, \"meaning\"?}. Give a \"meaning\" for doubts that are ambiguous (e.g. \"explain derivation\"); without one they are skipped. \"level\" defaults to the top-level one.",
+  "level": "class12",
+  "language": "en",
+  "doubts": [
+    "derivative of x^2 sin x",
+    { "doubt": "why is v = u + at", "level": "class10" },
+    { "doubt": "explain derivation", "meaning": "Derivatives in calculus" }
+  ]
+}

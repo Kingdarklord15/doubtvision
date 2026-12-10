@@ -24,6 +24,7 @@ import {
   type Lesson,
   type LessonPlan,
   type Level,
+  type SceneStub,
   type Scene,
   type VerifiedScene,
 } from "@/lib/schema/lesson";
@@ -36,7 +37,8 @@ import { createLessonStreamParser } from "./stream-parser";
 import { timedLlm, type Timing } from "./timing";
 import { checkTimeLimitMs } from "@/lib/checkers";
 import { outlineText } from "@/lib/prompts/scene";
-import { repairScene, runReviewer, verifyScene, verifyScenes, verifySceneSolo, type VerifyContext } from "./verify";
+import { sceneCacheKey } from "./scene-cache";
+import { repairScene, reuseCachedScene, runReviewer, verifyScene, verifyScenes, verifySceneSolo, type VerifyContext } from "./verify";
 
 export interface LessonRequest {
   doubt: string;
@@ -172,6 +174,18 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
     timing: deps.timing,
   });
 
+  /** Scene-level cache: reuse a verified scene for the same stub, else write it. */
+  const sceneCacheCtx = (m: Meta) => ({ level: m.level, language: req.language, subject: m.subject, units: m.units, demo: deps.demo });
+  const fromSceneCache = async (stub: SceneStub, m: Meta, index: number): Promise<VerifiedScene | null> => {
+    if (!deps.store.getScene) return null;
+    const hit = await deps.store.getScene(sceneCacheKey(stub, sceneCacheCtx(m))).catch(() => null);
+    return hit ? reuseCachedScene(ctxFor(m), hit, stub.id, { index, checkTimeLimitMs: checkLimit }) : null;
+  };
+  const toSceneCache = (stub: SceneStub, m: Meta, v: VerifiedScene) => {
+    if (v.verification.badge === "unverified" || !deps.store.saveScene) return;
+    deps.store.saveScene(sceneCacheKey(stub, sceneCacheCtx(m)), v).catch((e) => console.error("[lesson] saveScene failed:", (e as Error).message));
+  };
+
   let meta: Meta | null = null;
   let plan: LessonPlan | null = null;
   const verified: VerifiedScene[] = [];
@@ -188,15 +202,23 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
   // Scene 1 (title) starts at once, in parallel with the plan, and is never throttled.
   const sceneOne = (async (): Promise<VerifiedScene | null> => {
     try {
+      // The title stub depends only on the meaning, so a repeat doubt reuses its verified title scene.
+      const cachedOne = await fromSceneCache(title, baseMeta(), 0);
+      if (cachedOne) {
+        deps.onSceneReady?.(cachedOne, 0);
+        return cachedOne;
+      }
       const scene = await draftScene({ req: planReq, llm: deps.llm, maxTokens: sceneTokens, outline: null, stub: title, index: 0 });
       // Physics units for any equation in the title scene come from the plan.
       const p = scene.math.length ? await planP : plan;
-      const v = await verifySceneSolo(ctxFor(p ? metaFromPlan(p) : baseMeta()), scene, {
+      const m = p ? metaFromPlan(p) : baseMeta();
+      const v = await verifySceneSolo(ctxFor(m), scene, {
         outline: outlineText(p ? outlineOf(p, title) : null),
         index: 0,
         checkTimeLimitMs: checkLimit,
       });
       deps.onSceneReady?.(v, 0);
+      if (!scene.math.length) toSceneCache(title, baseMeta(), v);
       return v;
     } catch (e) {
       console.error("[lesson] scene 1 failed:", (e as Error).message);
@@ -227,6 +249,13 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
     const slot = k + 1;
     let result: VerifiedScene | null = null;
     try {
+      const cachedScene = await fromSceneCache(stub, fullMeta, slot);
+      if (cachedScene) {
+        deps.onSceneReady?.(cachedScene, slot);
+        await sceneOneSettled;
+        await emitter.settle(slot, cachedScene);
+        return;
+      }
       const scene = await run(
         () =>
           draftScene({
@@ -243,6 +272,7 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
       );
       result = await verifySceneSolo(ctx, scene, { outline: outlineTxt, index: slot, run, checkTimeLimitMs: checkLimit });
       deps.onSceneReady?.(result, slot);
+      toSceneCache(stub, fullMeta, result);
     } catch (e) {
       console.error(`[lesson] scene ${slot + 1} failed:`, (e as Error).message);
     }
