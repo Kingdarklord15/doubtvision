@@ -12,7 +12,10 @@
 import { checkSceneLocal, type CheckContext } from "@/lib/checkers";
 import { generateValidated, type LlmClient } from "@/lib/llm";
 import { REPAIR_SYSTEM, repairPrompt } from "@/lib/prompts/repair";
-import { REVIEWER_SYSTEM, reviewerPrompt } from "@/lib/prompts/reviewer";
+import { REVIEWER_SYSTEM, reviewerPrompt, sceneReviewerPrompt } from "@/lib/prompts/reviewer";
+import { isTimeoutError } from "@/lib/checkers/deadline";
+import type { LocalSceneCheck } from "@/lib/checkers";
+import type { RunLimited } from "./limiter";
 import type { Timing } from "./timing";
 import {
   ReviewSchema,
@@ -83,7 +86,7 @@ function badgeFor(scene: Scene, steps: StepResult[], issues: string[], reviewed:
   return "reviewed";
 }
 
-export async function repairScene(ctx: VerifyContext, scene: Scene, errors: string[]): Promise<Scene | null> {
+export async function repairScene(ctx: VerifyContext, scene: Scene, errors: string[], index?: number): Promise<Scene | null> {
   try {
     const fixed = await generateValidated(
       ctx.llm,
@@ -95,7 +98,7 @@ export async function repairScene(ctx: VerifyContext, scene: Scene, errors: stri
         maxTokens: ctx.maxTokens.repair,
         temperature: 0.2,
         demoInput: { scene },
-        trace: { stage: "scene.repair" },
+        trace: { stage: "scene.repair", scene: index },
       },
       SceneSchema,
     );
@@ -158,4 +161,113 @@ export async function verifyScenes(
     await onScene(i, v);
   }
   return out;
+}
+
+/* ---------- Per-scene pipeline ---------- */
+
+/** Reviews ONE scene with the lesson outline as context. */
+export async function runSceneReview(ctx: VerifyContext, scene: Scene, outline: string, index?: number): Promise<ReviewOutcome> {
+  try {
+    const review = await generateValidated(
+      ctx.llm,
+      {
+        task: "review",
+        role: "review",
+        instructions: REVIEWER_SYSTEM,
+        prompt: sceneReviewerPrompt({ level: ctx.level, meaning: ctx.meaning, outline, sceneJson: JSON.stringify(scene) }),
+        maxTokens: ctx.maxTokens.review,
+        temperature: 0,
+        trace: { stage: "scene.review", scene: index },
+      },
+      ReviewSchema,
+    );
+    return { ok: true, review };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
+export interface SoloOptions {
+  /** Outline text (see outlineText in lib/prompts/scene.ts). */
+  outline: string;
+  /** 0-based scene index: timing label and limiter priority. */
+  index: number;
+  /** Concurrency limiter for this scene's LLM calls (review, repair). */
+  run?: RunLimited;
+  /** Time cap for this scene's deterministic checks. */
+  checkTimeLimitMs?: number;
+}
+
+/**
+ * One scene, on its own:
+ *   deterministic checks → (fail) repair → re-check …             no reviewer call on a broken scene
+ *                        → (pass) reviewer (this scene + outline) → (issues) repair → re-check → re-review
+ * At most MAX_REPAIRS repairs in total. Badges follow badgeFor(): "verified"/"reviewed" only
+ * when the checks passed AND the reviewer reviewed this exact version of the scene.
+ * Checks that hit the time cap are not sent to repair (a rewrite can't fix a slow checker);
+ * the scene is shown "⚠ unverified: check timed out".
+ */
+export async function verifySceneSolo(ctx: VerifyContext, scene: Scene, o: SoloOptions): Promise<VerifiedScene> {
+  const run = <T>(fn: () => Promise<T>) => (o.run ? o.run(fn, o.index) : fn());
+  const check = (s: Scene): LocalSceneCheck => {
+    const end = ctx.timing?.start("scene.checks", { scene: o.index });
+    const r = checkSceneLocal(s, ctx, { timeLimitMs: o.checkTimeLimitMs });
+    end?.();
+    return r;
+  };
+  const fixable = (l: LocalSceneCheck) => l.errors.filter((e) => !isTimeoutError(e));
+
+  let current = scene;
+  let local = check(current);
+  let attempts = 0;
+  let rev: ReviewOutcome | null = null;
+  let revFor: Scene | null = null;
+  let reviewIssues: string[] = [];
+
+  for (;;) {
+    if (local.errors.length) {
+      const errs = fixable(local);
+      if (!errs.length || attempts >= MAX_REPAIRS) break;
+      attempts++;
+      const fixed = await run(() => repairScene(ctx, current, errs, o.index));
+      if (fixed) {
+        current = fixed;
+        local = check(current);
+      }
+      continue;
+    }
+    if (revFor !== current) {
+      rev = await run(() => runSceneReview(ctx, current, o.outline, o.index));
+      revFor = current;
+      // One scene was reviewed, so every issue belongs to it (whatever sceneId the reviewer wrote).
+      reviewIssues = rev.ok ? rev.review.issues.map((i) => `Reviewer (${i.kind}): ${i.problem}`) : [];
+    }
+    if (!reviewIssues.length || attempts >= MAX_REPAIRS) break;
+    attempts++;
+    const fixed = await run(() => repairScene(ctx, current, reviewIssues, o.index));
+    if (fixed) {
+      current = fixed;
+      local = check(current);
+      reviewIssues = [];
+    }
+  }
+
+  const reviewedThis = revFor === current && rev !== null;
+  const issues = [...local.errors, ...(reviewedThis ? reviewIssues : [])];
+  if (reviewedThis && !rev!.ok) issues.push("The reviewer could not check this scene, so it is shown as unverified.");
+  if (!reviewedThis) {
+    issues.push(
+      local.timedOut && !fixable(local).length
+        ? "Not sent to the reviewer: a check timed out."
+        : "Not sent to the reviewer because the automatic checks still fail.",
+    );
+  }
+  const reviewed = reviewedThis && rev!.ok;
+  const verification: SceneVerification = {
+    badge: badgeFor(current, local.steps, issues, reviewed),
+    steps: local.steps,
+    issues,
+    repairAttempts: attempts,
+  };
+  return { ...current, verification } as VerifiedScene;
 }

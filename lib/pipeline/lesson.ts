@@ -33,7 +33,9 @@ import { createOrderedEmitter } from "./ordered";
 import { DEFAULT_MAX_TOKENS_PLAN, DEFAULT_MAX_TOKENS_SCENE, draftScene, makePlan, outlineOf, titleStub } from "./plan";
 import { createLessonStreamParser } from "./stream-parser";
 import { timedLlm, type Timing } from "./timing";
-import { repairScene, runReviewer, verifyScene, verifyScenes, type VerifyContext } from "./verify";
+import { checkTimeLimitMs } from "@/lib/checkers";
+import { outlineText } from "@/lib/prompts/scene";
+import { repairScene, runReviewer, verifyScene, verifyScenes, verifySceneSolo, type VerifyContext } from "./verify";
 
 export interface LessonRequest {
   doubt: string;
@@ -107,6 +109,7 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
   const planReq = { doubt: req.doubt, meaning: req.meaning, level: req.level, language: req.language };
   const sceneTokens = deps.maxTokens.scene ?? DEFAULT_MAX_TOKENS_SCENE;
   const title = titleStub(req.meaning);
+  const checkLimit = checkTimeLimitMs();
 
   const planP = makePlan(planReq, deps.llm, deps.maxTokens.plan ?? DEFAULT_MAX_TOKENS_PLAN).catch((e) => {
     console.error("[lesson] plan failed:", (e as Error).message);
@@ -164,7 +167,11 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
       const scene = await draftScene({ req: planReq, llm: deps.llm, maxTokens: sceneTokens, outline: null, stub: title, index: 0 });
       // Physics units for any equation in the title scene come from the plan.
       const p = scene.math.length ? await planP : plan;
-      return await verifyScene(ctxFor(p ? metaFromPlan(p) : baseMeta()), scene, null);
+      return await verifySceneSolo(ctxFor(p ? metaFromPlan(p) : baseMeta()), scene, {
+        outline: outlineText(p ? outlineOf(p, title) : null),
+        index: 0,
+        checkTimeLimitMs: checkLimit,
+      });
     } catch (e) {
       console.error("[lesson] scene 1 failed:", (e as Error).message);
       return null;
@@ -187,6 +194,7 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
   }
   const ctx = ctxFor(fullMeta);
   const outline = outlineOf(p, title);
+  const outlineTxt = outlineText(outline);
   const stubs = [title, ...p.scenes];
 
   const jobs = p.scenes.map(async (stub, k) => {
@@ -207,7 +215,7 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
           }),
         slot,
       );
-      result = await verifyScene(ctx, scene, null);
+      result = await verifySceneSolo(ctx, scene, { outline: outlineTxt, index: slot, run, checkTimeLimitMs: checkLimit });
     } catch (e) {
       console.error(`[lesson] scene ${slot + 1} failed:`, (e as Error).message);
     }

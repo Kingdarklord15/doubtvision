@@ -206,7 +206,7 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
                     } disabled:opacity-40`}
                   >
                     <span className="w-4 text-white/40">{i + 1}</span>
-                    <span className="flex-1 truncate">{s ? TEMPLATE_LABEL[s.template] : "Coming…"}</span>
+                    <span className="flex-1 truncate">{s ? TEMPLATE_LABEL[s.template] : "Checking…"}</span>
                     {s && (
                       <span
                         aria-label={s.verification.badge}
@@ -270,8 +270,15 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
                     <SceneRenderer scene={scene} progress={progress} />
                   </motion.div>
                 ) : (
-                  <motion.div key="wait" className="flex h-full items-center justify-center text-white/60" role="status">
-                    Preparing the next scene…
+                  <motion.div
+                    key="wait"
+                    className="flex h-full flex-col items-center justify-center gap-3 text-white/70"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/15 border-t-amber-300" aria-hidden />
+                    <span>Checking this step…</span>
+                    <span className="text-xs text-white/40">It plays as soon as its math and review checks finish.</span>
                   </motion.div>
                 )}
               </AnimatePresence>
