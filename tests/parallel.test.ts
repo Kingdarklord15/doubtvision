@@ -111,6 +111,37 @@ describe("per-scene pipeline", () => {
   });
 });
 
+describe("plan failure after scene 1 is already playing", () => {
+  it("keeps scene 1 and writes the rest with the single-call fallback, still in order", async () => {
+    const calls: string[] = [];
+    const llm: LlmClient = {
+      name: "f",
+      async generate(req) {
+        calls.push(req.task);
+        if (req.task === "plan") {
+          await sleep(40); // scene 1 is checked, reviewed and emitted before the plan fails
+          throw new Error("plan service down");
+        }
+        return demoReply(req);
+      },
+      async *stream() {},
+    };
+    const events: LessonEvent[] = [];
+    await generateLesson(
+      { doubt: "derivative of x^2 sin x", meaning: "derivative of x^2 sin x", topicKey: "pf", level: "class12", language: "en" },
+      { llm, store: store(), demo: true, maxTokens: { lesson: 1, repair: 1, review: 1 } },
+      (e) => void events.push(e),
+    );
+    const scenes = events.flatMap((e) => (e.type === "scene" ? [e] : []));
+    expect(scenes.map((e) => e.index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(scenes[0].scene.template).toBe("title");
+    expect(scenes.filter((e) => e.scene.template === "title")).toHaveLength(1); // fallback's own title dropped
+    expect(calls).toContain("lesson");
+    expect(new Set(scenes.map((e) => e.scene.id)).size).toBe(8);
+    expect(events.at(-1)).toMatchObject({ type: "done", sceneCount: 8 });
+  });
+});
+
 describe("checker time cap", () => {
   const steps = SceneSchema.parse(DEMO_PRODUCT_RULE.scenes[3]);
 

@@ -60,7 +60,7 @@ npm run dev                  # http://localhost:3000
 ### Tests
 
 ```bash
-npm test          # 82 tests: checkers, LaTeX reader, units, Zod retry, repair loop, caching, seed doubts,
+npm test          # 83 tests: checkers, LaTeX reader, units, Zod retry, repair loop, caching, seed doubts,
                   # in-order streaming, check time cap, clarify shortcut, speculative plan, scene cache, TTS
 npm run typecheck # run `npx next typegen` once first on a fresh clone (generates route types)
 npm run bench     # timings + tokens for 8 doubts (real provider if a key is set; --mode sim / demo)
