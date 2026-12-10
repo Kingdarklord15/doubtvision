@@ -40,3 +40,9 @@ export function assertTime() {
 export function isTimeoutError(msg: string): boolean {
   return msg.includes(CHECK_TIMEOUT_MESSAGE);
 }
+
+/** Default time cap for one scene's checks (CHECK_TIME_LIMIT_MS overrides). Lives here so callers needn't load math.js. */
+export function checkTimeLimitMs(): number {
+  const v = Number.parseInt(process.env.CHECK_TIME_LIMIT_MS ?? "", 10);
+  return Number.isFinite(v) && v >= 0 ? v : 1500;
+}

@@ -9,12 +9,20 @@
  * Scenes are emitted in order as soon as each one is final, so the player can
  * start on scene 1 while later scenes are still being repaired.
  */
-import { checkSceneLocal, type CheckContext } from "@/lib/checkers";
+import type { CheckContext } from "@/lib/checkers";
 import { generateValidated, type LlmClient } from "@/lib/llm";
 import { REPAIR_SYSTEM, repairPrompt } from "@/lib/prompts/repair";
 import { REVIEWER_SYSTEM, reviewerPrompt, sceneReviewerPrompt } from "@/lib/prompts/reviewer";
 import { isTimeoutError } from "@/lib/checkers/deadline";
 import type { LocalSceneCheck } from "@/lib/checkers";
+
+/**
+ * The checkers (and math.js, ~0.5 s to load cold) are imported on first use, so
+ * routes and requests that never check math (cached lessons, clarify) don't pay
+ * for them at cold start.
+ */
+let checkersModule: Promise<typeof import("@/lib/checkers")> | null = null;
+const checkers = () => (checkersModule ??= import("@/lib/checkers"));
 import type { RunLimited } from "./limiter";
 import type { Timing } from "./timing";
 import {
@@ -40,7 +48,8 @@ export interface VerifyContext extends CheckContext {
   timing?: Timing;
 }
 
-function timedChecks(ctx: VerifyContext, scene: Scene) {
+async function timedChecks(ctx: VerifyContext, scene: Scene) {
+  const { checkSceneLocal } = await checkers();
   const end = ctx.timing?.start("scene.checks");
   const r = checkSceneLocal(scene, ctx);
   end?.();
@@ -111,7 +120,7 @@ export async function repairScene(ctx: VerifyContext, scene: Scene, errors: stri
 /** Checks + repairs one scene. `review` is the lesson-level review (or null to review this scene alone). */
 export async function verifyScene(ctx: VerifyContext, scene: Scene, review: ReviewOutcome | null): Promise<VerifiedScene> {
   let current = scene;
-  let local = timedChecks(ctx, current);
+  let local = await timedChecks(ctx, current);
   let rev = review ?? (await runReviewer(ctx, [current]));
   let reviewIssues = issuesFor(rev, current.id);
   let attempts = 0;
@@ -122,7 +131,7 @@ export async function verifyScene(ctx: VerifyContext, scene: Scene, review: Revi
     if (!fixed) continue;
     const hadReviewIssues = reviewIssues.length > 0;
     current = fixed;
-    local = timedChecks(ctx, current);
+    local = await timedChecks(ctx, current);
     if (hadReviewIssues) {
       // Re-review only this scene with the strict reviewer.
       rev = await runReviewer(ctx, [current]);
@@ -209,6 +218,7 @@ export interface SoloOptions {
  */
 export async function verifySceneSolo(ctx: VerifyContext, scene: Scene, o: SoloOptions): Promise<VerifiedScene> {
   const run = <T>(fn: () => Promise<T>) => (o.run ? o.run(fn, o.index) : fn());
+  const { checkSceneLocal } = await checkers();
   const check = (s: Scene): LocalSceneCheck => {
     const end = ctx.timing?.start("scene.checks", { scene: o.index });
     const r = checkSceneLocal(s, ctx, { timeLimitMs: o.checkTimeLimitMs });
@@ -278,11 +288,17 @@ export async function verifySceneSolo(ctx: VerifyContext, scene: Scene, o: SoloO
  * longer pass, returns null and the scene is written afresh. The reviewer's
  * verdict carries over: the stub, level, language, subject and units all match.
  */
-export function reuseCachedScene(ctx: VerifyContext, cached: VerifiedScene, id: string, o: { index: number; checkTimeLimitMs?: number }): VerifiedScene | null {
+export async function reuseCachedScene(
+  ctx: VerifyContext,
+  cached: VerifiedScene,
+  id: string,
+  o: { index: number; checkTimeLimitMs?: number },
+): Promise<VerifiedScene | null> {
   if (cached.verification.badge === "unverified") return null;
   const { verification: _old, ...rest } = cached;
   const scene = { ...rest, id } as Scene;
   if (!SceneSchema.safeParse(scene).success) return null;
+  const { checkSceneLocal } = await checkers();
   const end = ctx.timing?.start("scene.cache", { scene: o.index });
   const local = checkSceneLocal(scene, ctx, { timeLimitMs: o.checkTimeLimitMs });
   end?.();

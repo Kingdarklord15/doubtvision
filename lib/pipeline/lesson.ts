@@ -35,7 +35,7 @@ import { createOrderedEmitter } from "./ordered";
 import { DEFAULT_MAX_TOKENS_PLAN, DEFAULT_MAX_TOKENS_SCENE, draftScene, makePlan, outlineOf, titleStub } from "./plan";
 import { createLessonStreamParser } from "./stream-parser";
 import { timedLlm, type Timing } from "./timing";
-import { checkTimeLimitMs } from "@/lib/checkers";
+import { checkTimeLimitMs } from "@/lib/checkers/deadline";
 import { outlineText } from "@/lib/prompts/scene";
 import { sceneCacheKey } from "./scene-cache";
 import { repairScene, reuseCachedScene, runReviewer, verifyScene, verifyScenes, verifySceneSolo, type VerifyContext } from "./verify";
@@ -179,7 +179,7 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
   const fromSceneCache = async (stub: SceneStub, m: Meta, index: number): Promise<VerifiedScene | null> => {
     if (!deps.store.getScene) return null;
     const hit = await deps.store.getScene(sceneCacheKey(stub, sceneCacheCtx(m))).catch(() => null);
-    return hit ? reuseCachedScene(ctxFor(m), hit, stub.id, { index, checkTimeLimitMs: checkLimit }) : null;
+    return hit ? await reuseCachedScene(ctxFor(m), hit, stub.id, { index, checkTimeLimitMs: checkLimit }) : null;
   };
   const toSceneCache = (stub: SceneStub, m: Meta, v: VerifiedScene) => {
     if (v.verification.badge === "unverified" || !deps.store.saveScene) return;

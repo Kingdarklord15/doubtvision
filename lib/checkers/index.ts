@@ -273,11 +273,7 @@ export interface LocalSceneCheck {
   timedOut?: boolean;
 }
 
-/** Default time cap for one scene's checks (CHECK_TIME_LIMIT_MS overrides). */
-export function checkTimeLimitMs(): number {
-  const v = Number.parseInt(process.env.CHECK_TIME_LIMIT_MS ?? "", 10);
-  return Number.isFinite(v) && v >= 0 ? v : 1500;
-}
+export { checkTimeLimitMs } from "./deadline";
 
 const timedOutStep = (limitMs: number): StepResult => ({
   status: "unverified",
