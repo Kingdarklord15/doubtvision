@@ -13,6 +13,13 @@ const DEFAULT_MODELS: Record<Exclude<ProviderName, "demo">, { draft: string; rev
   google: { draft: "gemini-flash-latest", review: "gemini-flash-latest", chat: "gemini-flash-latest" },
 };
 
+/** A different model to try once when the main one is overloaded (Google's "high demand" errors are common). */
+const DEFAULT_FALLBACK: Record<Exclude<ProviderName, "demo">, string> = {
+  openai: "",
+  anthropic: "",
+  google: "gemini-flash-lite-latest",
+};
+
 const KEY_ENV: Record<Exclude<ProviderName, "demo">, string> = {
   openai: "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
@@ -51,6 +58,13 @@ export function getConfig() {
       chat: process.env.CHAT_MODEL || defaults.chat,
       /** Clarify classifier: the cheapest/fastest model you have (defaults to the draft model). */
       clarify: process.env.CLARIFY_MODEL || process.env.DRAFT_MODEL || defaults.draft,
+      /**
+       * Used once when a call fails because the model is overloaded, rate-limited or
+       * too slow (clarify / plan / scenes / repair / chat — never the reviewer).
+       * FALLBACK_MODEL=none disables it.
+       */
+      fallback:
+        process.env.FALLBACK_MODEL === "none" ? "" : process.env.FALLBACK_MODEL || (provider === "demo" ? "" : DEFAULT_FALLBACK[provider]),
     },
     maxTokens: {
       clarify: int("MAX_TOKENS_CLARIFY", 300),

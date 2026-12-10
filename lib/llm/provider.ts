@@ -8,6 +8,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { getConfig, type ProviderName } from "@/lib/config";
+import { callTimeoutMs, isOverloadError, withTimeout } from "./resilience";
 import type { LlmClient, LlmRequest, LlmRole } from "./types";
 
 function makeModel(provider: Exclude<ProviderName, "demo">, modelId: string): LanguageModel {
@@ -23,7 +24,12 @@ function makeModel(provider: Exclude<ProviderName, "demo">, modelId: string): La
 
 export function createProviderClient(provider: Exclude<ProviderName, "demo">): LlmClient {
   const cfg = getConfig();
-  const model = (role: LlmRole) => makeModel(provider, cfg.models[role]);
+  const fallbackFor = (role: LlmRole): string | null => {
+    const f = cfg.models.fallback;
+    // The reviewer never falls back to a weaker model: if it can't run, scenes are shown "⚠ unverified".
+    if (!f || role === "review" || f === cfg.models[role]) return null;
+    return f;
+  };
 
   /**
    * Prompt caching. All *_SYSTEM prompts are static and come first (see
@@ -58,24 +64,25 @@ export function createProviderClient(provider: Exclude<ProviderName, "demo">): L
     }
   };
 
-  const common = (req: LlmRequest) => {
+  const common = (req: LlmRequest, modelId: string) => {
     const po = providerOptions(req);
     return {
-      model: model(req.role),
+      model: makeModel(provider, modelId),
       instructions: instructionsFor(req),
       maxOutputTokens: req.maxTokens,
       temperature: req.temperature,
-      abortSignal: req.signal,
+      // A hung call fails after LLM_CALL_TIMEOUT_MS instead of stalling the lesson for minutes.
+      abortSignal: withTimeout(req.signal, callTimeoutMs()),
       maxRetries: 1,
       ...(po ? { providerOptions: po } : {}),
       ...(req.messages ? { messages: req.messages } : { prompt: req.prompt ?? "" }),
     };
   };
 
-  const report = (req: LlmRequest, u: LanguageModelUsage | undefined) => {
+  const report = (req: LlmRequest, u: LanguageModelUsage | undefined, modelId: string) => {
     if (!req.onUsage || !u) return;
     req.onUsage({
-      model: cfg.models[req.role],
+      model: modelId,
       inputTokens: u.inputTokens,
       outputTokens: u.outputTokens,
       cachedInputTokens: u.inputTokenDetails?.cacheReadTokens,
@@ -86,15 +93,42 @@ export function createProviderClient(provider: Exclude<ProviderName, "demo">): L
     name: provider,
     modelFor: (role) => cfg.models[role],
     async generate(req) {
-      const { text, usage } = await generateText(common(req) as Parameters<typeof generateText>[0]);
-      report(req, usage);
-      return text;
+      const once = async (modelId: string) => {
+        const { text, usage } = await generateText(common(req, modelId) as Parameters<typeof generateText>[0]);
+        report(req, usage, modelId);
+        return text;
+      };
+      const primary = cfg.models[req.role];
+      try {
+        return await once(primary);
+      } catch (e) {
+        const fb = fallbackFor(req.role);
+        if (!fb || req.signal?.aborted || !isOverloadError(e)) throw e;
+        console.warn(`[llm] ${primary} busy/slow (${(e as Error).message?.slice(0, 80)}); retrying ${req.task} on ${fb}`);
+        return once(fb);
+      }
     },
     async *stream(req) {
-      const result = streamText(common(req) as Parameters<typeof streamText>[0]);
-      for await (const chunk of result.textStream) yield chunk;
+      const run = (modelId: string) => streamText(common(req, modelId) as Parameters<typeof streamText>[0]);
+      let modelId = cfg.models[req.role];
+      let result = run(modelId);
+      let started = false;
       try {
-        report(req, await result.usage);
+        for await (const chunk of result.textStream) {
+          started = true;
+          yield chunk;
+        }
+      } catch (e) {
+        const fb = fallbackFor(req.role);
+        // Only switch models if nothing has been streamed yet.
+        if (started || !fb || req.signal?.aborted || !isOverloadError(e)) throw e;
+        console.warn(`[llm] ${modelId} busy/slow; streaming ${req.task} on ${fb}`);
+        modelId = fb;
+        result = run(fb);
+        for await (const chunk of result.textStream) yield chunk;
+      }
+      try {
+        report(req, await result.usage, modelId);
       } catch {
         /* usage is optional */
       }
