@@ -43,3 +43,7 @@ create table if not exists doubt_aliases (
   created_at timestamptz not null default now()
 );
 alter table doubt_aliases enable row level security;
+
+-- Optional: natural-voice audio cache (TTS_PROVIDER != none). Create a PRIVATE
+-- Storage bucket named "tts-audio" (Dashboard → Storage → New bucket). Without it,
+-- clips are cached in memory only.

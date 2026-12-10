@@ -8,11 +8,18 @@
  * (/api/tts), or "silent" mode that uses reading-speed timers.
  */
 
+import { raceAudio, splitSentences } from "@/lib/narration-text";
+
+export { splitSentences };
+
 export type VoiceMode = "browser" | "server" | "silent";
 
-export function splitSentences(text: string): string[] {
-  return (text.match(/[^.!?]+[.!?]*["')\]]*\s*/g) ?? [text]).map((s) => s.trim()).filter(Boolean);
-}
+/**
+ * How long a scene waits for its natural-voice clip before using the browser
+ * voice for that scene instead. Clips are normally pre-generated on the server
+ * while the scene is checked, so a cached clip arrives well within this.
+ */
+export const SERVER_AUDIO_WAIT_MS = 1200;
 
 /** Reading time for silent mode / fallback (≈ 2.6 words per second at 1×). */
 export function estimateMs(sentence: string, rate: number) {
@@ -70,10 +77,10 @@ export function preloadVoices() {
 
 /** Server TTS audio per scene, fetched ahead so the next scene starts without a gap. */
 const audioCache = new Map<string, Promise<Blob>>();
-function fetchAudio(text: string): Promise<Blob> {
+function fetchAudio(text: string, lang = "en"): Promise<Blob> {
   let p = audioCache.get(text);
   if (!p) {
-    p = fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }).then((r) =>
+    p = fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang }) }).then((r) =>
       r.ok ? r.blob() : Promise.reject(new Error("tts")),
     );
     p.catch(() => audioCache.delete(text));
@@ -83,8 +90,8 @@ function fetchAudio(text: string): Promise<Blob> {
   return p;
 }
 /** Fetch a whole scene's narration ahead of time (one request per scene). */
-export function prefetchAudio(sentences: string[]) {
-  if (sentences.length) fetchAudio(sentences.join(" ")).catch(() => {});
+export function prefetchAudio(sentences: string[], lang = "en") {
+  if (sentences.length) fetchAudio(sentences.join(" "), lang).catch(() => {});
 }
 
 /**
@@ -103,13 +110,16 @@ function speakServer(opts: SpeakOptions): SpeakHandle {
   const ends = rest.map((x) => (acc += x.length + 1) / total); // fraction of audio at each sentence end
 
   const viaBrowser = () => {
-    if (cancelled) return;
+    if (cancelled || inner) return;
     inner = speak({ ...opts, mode: browserSpeechAvailable() ? "browser" : "silent" });
   };
   opts.onSentence(opts.startAt);
-  fetchAudio(text)
-    .then((blob) => {
+  // Don't stall the lesson on TTS: if this scene's clip isn't ready quickly, use the
+  // browser voice for this scene (the clip keeps downloading for next time).
+  raceAudio(fetchAudio(text, opts.lang || "en"), SERVER_AUDIO_WAIT_MS)
+    .then(({ state, value: blob }) => {
       if (cancelled) return;
+      if (state !== "ready" || !blob) return viaBrowser();
       audio = new Audio(URL.createObjectURL(blob));
       audio.playbackRate = opts.rate;
       let last = 0;
@@ -125,8 +135,7 @@ function speakServer(opts: SpeakOptions): SpeakHandle {
       audio.onended = () => !cancelled && opts.onEnd();
       audio.onerror = viaBrowser;
       audio.play().catch(viaBrowser);
-    })
-    .catch(viaBrowser);
+    });
   return {
     cancel() {
       cancelled = true;

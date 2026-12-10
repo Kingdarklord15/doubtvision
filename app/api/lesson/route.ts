@@ -3,6 +3,7 @@
  * Body: { doubt, meaning, topicKey?, level, language? }
  * Response: NDJSON stream of LessonEvent (see lib/schema/events.ts).
  */
+import { after } from "next/server";
 import { z } from "zod";
 import { friendlyError, parseBody } from "@/lib/api";
 import { getConfig } from "@/lib/config";
@@ -16,6 +17,7 @@ import { lessonKey } from "@/lib/cache-key";
 import { isServableLesson } from "@/lib/pipeline/cache";
 import { takeSpeculativePlan, speculativeKey } from "@/lib/pipeline/speculative";
 import { Timing } from "@/lib/pipeline/timing";
+import { ttsEnabled, warmSceneAudio } from "@/lib/tts";
 
 export const maxDuration = 120; // seconds (Vercel function limit for this route)
 
@@ -45,6 +47,10 @@ export async function POST(req: Request) {
   }
 
   const encoder = new TextEncoder();
+  const tts = ttsEnabled();
+  const ttsJobs: Promise<void>[] = [];
+  // Let clip generation finish after the lesson stream closes (best effort).
+  if (tts) after(() => Promise.all(ttsJobs).then(() => undefined));
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -58,6 +64,10 @@ export async function POST(req: Request) {
             demo: isDemoMode(),
             maxTokens: cfg.maxTokens,
             timing,
+            // Start each scene's natural-voice clip as soon as the scene is final (scene 1 first).
+            onSceneReady: tts
+              ? (scene, index) => void ttsJobs.push(warmSceneAudio(scene.narration, body.language, index, { timing }))
+              : undefined,
             // Plan started speculatively by /api/clarify for this doubt (same instance only).
             plan: cacheHit ? null : takeSpeculativePlan(speculativeKey(body.doubt, body.level, body.language)),
           },

@@ -56,6 +56,11 @@ export interface LessonDeps {
   plan?: Promise<LessonPlan | null> | null;
   /** Max parallel LLM calls per lesson (scene 1 is never throttled). Default: LESSON_CONCURRENCY or 4. */
   concurrency?: number;
+  /**
+   * Called once per scene as soon as its content is final (verified), before it
+   * is emitted in order — e.g. to start generating its TTS audio early.
+   */
+  onSceneReady?: (scene: VerifiedScene, index: number) => void;
   /** Optional per-request timing (spans for every stage + token usage). */
   timing?: Timing;
 }
@@ -74,8 +79,22 @@ const FALLBACK_PRACTICE = {
 export async function generateLesson(req: LessonRequest, deps: LessonDeps, emitRaw: Emit) {
   const timing = deps.timing;
   if (timing) deps = { ...deps, llm: timedLlm(deps.llm, timing) };
+  const ready = new Set<VerifiedScene>();
+  const sceneReady = (scene: VerifiedScene, index: number) => {
+    if (ready.has(scene) || !deps.onSceneReady) return;
+    ready.add(scene);
+    try {
+      deps.onSceneReady(scene, index);
+    } catch (e) {
+      console.error("[lesson] onSceneReady failed:", (e as Error).message);
+    }
+  };
+  deps = { ...deps, onSceneReady: sceneReady };
   const emit: Emit = (e) => {
-    if (e.type === "scene" && e.index === 0) timing?.mark("firstScene");
+    if (e.type === "scene") {
+      if (e.index === 0) timing?.mark("firstScene");
+      sceneReady(e.scene, e.index); // paths that don't report earlier (cache, fallbacks)
+    }
     return emitRaw(e);
   };
   const id = lessonKey(req.topicKey || req.meaning, req.level, req.language);
@@ -172,11 +191,13 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
       const scene = await draftScene({ req: planReq, llm: deps.llm, maxTokens: sceneTokens, outline: null, stub: title, index: 0 });
       // Physics units for any equation in the title scene come from the plan.
       const p = scene.math.length ? await planP : plan;
-      return await verifySceneSolo(ctxFor(p ? metaFromPlan(p) : baseMeta()), scene, {
+      const v = await verifySceneSolo(ctxFor(p ? metaFromPlan(p) : baseMeta()), scene, {
         outline: outlineText(p ? outlineOf(p, title) : null),
         index: 0,
         checkTimeLimitMs: checkLimit,
       });
+      deps.onSceneReady?.(v, 0);
+      return v;
     } catch (e) {
       console.error("[lesson] scene 1 failed:", (e as Error).message);
       return null;
@@ -221,6 +242,7 @@ async function plannedLesson(id: string, req: LessonRequest, deps: LessonDeps, e
         slot,
       );
       result = await verifySceneSolo(ctx, scene, { outline: outlineTxt, index: slot, run, checkTimeLimitMs: checkLimit });
+      deps.onSceneReady?.(result, slot);
     } catch (e) {
       console.error(`[lesson] scene ${slot + 1} failed:`, (e as Error).message);
     }

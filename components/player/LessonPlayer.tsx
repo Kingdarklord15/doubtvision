@@ -73,10 +73,10 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
   // Fetch the natural voice for this scene and the next while the current one plays.
   useEffect(() => {
     if (voice !== "server") return;
-    if (scene) prefetchAudio(splitSentences(scene.narration));
+    if (scene) prefetchAudio(splitSentences(scene.narration), lesson.language);
     const nxt = scenes[index + 1];
-    if (nxt) prefetchAudio(splitSentences(nxt.narration));
-  }, [voice, scene, scenes, index]);
+    if (nxt) prefetchAudio(splitSentences(nxt.narration), lesson.language);
+  }, [voice, scene, scenes, index, lesson.language]);
 
   useEffect(() => onSceneChange?.(index), [index, onSceneChange]);
 
