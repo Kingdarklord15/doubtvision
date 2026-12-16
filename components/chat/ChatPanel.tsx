@@ -1,29 +1,12 @@
 "use client";
-import "katex/dist/katex.min.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import rehypeKatex from "rehype-katex";
-import remarkMath from "remark-math";
-import { StepBadge } from "@/components/Badges";
-import { ReportButton } from "@/components/ReportButton";
-import { Tex } from "@/components/Tex";
+import { Icon } from "@/components/Icon";
 import { extractChecks, matchResults, visibleText, type ChatMathRow } from "@/lib/client/chat-math";
 import { getSessionId } from "@/lib/client/history";
-import { QUICK_ACTIONS } from "@/lib/prompts/chat";
+import { QUICK_ACTIONS } from "@/lib/client/quick-actions";
 import type { Lesson, VerifiedScene } from "@/lib/schema/lesson";
 import { lessonSummary, sceneSummary } from "@/lib/summary";
-import { MiniScene } from "./MiniScene";
-
-interface Msg {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  streaming?: boolean;
-  math?: ChatMathRow[];
-  checking?: boolean;
-  mini?: VerifiedScene;
-  error?: string;
-}
+import { loadMarkdown, Message, type Msg } from "./Message";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -41,7 +24,8 @@ export function ChatPanel({
   lesson: Lesson & { scenes: (VerifiedScene | undefined)[] };
   sceneIndex: number;
   ask: AskRequest | null;
-  onClose?: () => void;
+  /** Phones show the chat as a sheet that can be closed. */
+  onClose(): void;
 }) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -67,7 +51,7 @@ export function ChatPanel({
   }, [ask?.nonce]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages]);
 
   const patch = (id: string, p: Partial<Msg>) => setMessages((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m)));
@@ -108,12 +92,18 @@ export function ChatPanel({
         }
         const reader = res.body.getReader();
         const dec = new TextDecoder();
+        // Words can arrive faster than the screen refreshes, so draw at most once per frame.
+        let frame = 0;
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
           raw += dec.decode(value, { stream: true });
-          patch(bot.id, { content: visibleText(raw) });
+          frame ||= requestAnimationFrame(() => {
+            frame = 0;
+            patch(bot.id, { content: visibleText(raw) });
+          });
         }
+        cancelAnimationFrame(frame);
         const shown = visibleText(raw);
         patch(bot.id, { content: shown, streaming: false, checking: true });
 
@@ -133,9 +123,8 @@ export function ChatPanel({
         }
         patch(bot.id, { math: results, checking: false });
       } catch (e) {
-        if ((e as Error).name !== "AbortError") {
-          patch(bot.id, { streaming: false, checking: false, error: (e as Error).message, content: visibleText(raw) });
-        }
+        const stopped = (e as Error).name === "AbortError";
+        patch(bot.id, { streaming: false, checking: false, error: stopped ? undefined : (e as Error).message, content: visibleText(raw) });
       } finally {
         setBusy(false);
         abortRef.current = null;
@@ -149,7 +138,7 @@ export function ChatPanel({
     if (busy || !scene) return;
     setBusy(true);
     const user: Msg = { id: uid(), role: "user", content: `Show scene ${sceneIndex + 1} again, visually.` };
-    const bot: Msg = { id: uid(), role: "assistant", content: "Making a short visual and checking its math…", streaming: true };
+    const bot: Msg = { id: uid(), role: "assistant", content: "Drawing it again and checking the equations…", streaming: true };
     setMessages((ms) => [...ms, user, bot]);
     try {
       const res = await fetch("/api/mini-scene", {
@@ -183,74 +172,34 @@ export function ChatPanel({
   ];
 
   return (
-    <aside aria-label="Tutor chat" className="flex h-full min-h-0 flex-col rounded-2xl border border-white/10 bg-[#10141c]">
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-        <div>
-          <h2 className="font-semibold text-white">Ask the tutor</h2>
-          <p className="text-xs text-white/50">About scene {sceneIndex + 1} · answers stay on this lesson</p>
-        </div>
-        {onClose && (
-          <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-white/70 hover:bg-white/10" aria-label="Close chat">
-            ✕
-          </button>
-        )}
+    <aside
+      aria-label="Tutor chat"
+      className="flex h-full min-h-0 flex-col border border-rule bg-sheet max-lg:rounded-t-2xl max-lg:shadow-2xl lg:rounded-xl"
+    >
+      <header className="flex items-center justify-between border-b border-rule px-4 py-3">
+        <h2 className="text-lg font-bold">Ask the tutor</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          className="-mr-2 grid h-10 w-10 place-items-center rounded-lg hover:bg-ink/5 lg:hidden"
+          aria-label="Close chat"
+        >
+          <Icon name="close" />
+        </button>
       </header>
 
-      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3" aria-live="polite">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-3" aria-live="polite">
         {messages.length === 0 && (
-          <p className="text-sm text-white/50">
-            Stuck on a step? Ask anything about this lesson, or tap a quick action below.
+          <p className="text-ink-soft">
+            Ask about any step, or any other maths or science question. The tutor can see which scene you are on.
           </p>
         )}
         {messages.map((m) => (
-          <div key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
-            <div
-              className={
-                m.role === "user"
-                  ? "max-w-[85%] rounded-2xl rounded-br-sm bg-amber-300/15 px-3 py-2 text-sm text-amber-50"
-                  : "w-full text-sm text-white/90"
-              }
-            >
-              {m.role === "assistant" ? (
-                <>
-                  <div className="prose-chat">
-                    <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                      {m.content || (m.streaming ? "…" : "")}
-                    </ReactMarkdown>
-                  </div>
-                  {m.mini && <MiniScene scene={m.mini} />}
-                  {m.error && <p className="mt-1 text-rose-300">{m.error}</p>}
-                  {m.checking && <p className="mt-1 text-xs text-white/50">Checking math…</p>}
-                  {m.math && m.math.length > 0 && (
-                    <div className="mt-2 rounded-lg border border-white/10 p-2">
-                      <div className="mb-1 text-[11px] uppercase tracking-wider text-white/40">Math check</div>
-                      <ul className="space-y-1">
-                        {m.math.map((r, i) => (
-                          <li key={i} className="flex items-center justify-between gap-2">
-                            <span className="min-w-0 overflow-x-auto">
-                              <Tex math={r.display} />
-                            </span>
-                            <StepBadge result={r.result} />
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {!m.streaming && (m.content || m.mini) && (
-                    <div className="mt-1">
-                      <ReportButton lessonId={lesson.id} kind="chat" messageId={m.id} context={{ answer: m.content.slice(0, 2000), sceneIndex }} compact />
-                    </div>
-                  )}
-                </>
-              ) : (
-                m.content
-              )}
-            </div>
-          </div>
+          <Message key={m.id} m={m} lessonId={lesson.id} sceneIndex={sceneIndex} />
         ))}
       </div>
 
-      <div className="border-t border-white/10 p-3">
+      <div className="border-t border-rule p-3">
         <div className="mb-2 flex flex-wrap gap-1.5">
           {chips.map((c) => (
             <button
@@ -258,7 +207,7 @@ export function ChatPanel({
               type="button"
               onClick={c.run}
               disabled={busy}
-              className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/80 hover:border-amber-300 hover:text-amber-100 disabled:opacity-40"
+              className="rounded-lg border border-pen/40 px-2.5 py-1.5 text-sm font-semibold text-pen hover:bg-pen hover:text-white disabled:opacity-40"
             >
               {c.label}
             </button>
@@ -278,6 +227,7 @@ export function ChatPanel({
             id="chat-input"
             ref={inputRef}
             value={input}
+            onFocus={loadMarkdown} // get the reply renderer ready while the student types
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -288,14 +238,22 @@ export function ChatPanel({
             rows={2}
             maxLength={1000}
             placeholder="Type your question…"
-            className="min-h-10 flex-1 resize-none rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:border-amber-300"
+            className="min-w-0 flex-1 resize-none rounded-lg border border-ink/30 bg-white px-3 py-2 placeholder:text-ink-soft"
           />
           {busy && abortRef.current ? (
-            <button type="button" onClick={() => abortRef.current?.abort()} className="h-10 rounded-xl bg-white/10 px-3 text-sm text-white">
+            <button
+              type="button"
+              onClick={() => abortRef.current?.abort()}
+              className="h-11 rounded-lg bg-ink/10 px-4 font-semibold hover:bg-ink/15"
+            >
               Stop
             </button>
           ) : (
-            <button type="submit" disabled={busy || !input.trim()} className="h-10 rounded-xl bg-amber-300 px-4 text-sm font-semibold text-black disabled:opacity-40">
+            <button
+              type="submit"
+              disabled={busy || !input.trim()}
+              className="h-11 rounded-lg bg-pen px-4 font-semibold text-white hover:bg-pen/90 disabled:bg-ink/10 disabled:text-ink-soft"
+            >
               Send
             </button>
           )}

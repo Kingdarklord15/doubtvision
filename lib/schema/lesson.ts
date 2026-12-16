@@ -7,7 +7,8 @@ import { z } from "zod";
 export const LevelSchema = z.enum(["class10", "class12", "college"]);
 export type Level = z.infer<typeof LevelSchema>;
 
-export const SubjectSchema = z.enum(["math", "physics", "other"]);
+/** "science" = general science and biology. "other" = not a maths/science question, so we politely decline it. */
+export const SubjectSchema = z.enum(["math", "physics", "chemistry", "science", "other"]);
 export type Subject = z.infer<typeof SubjectSchema>;
 
 export const TemplateSchema = z.enum([
@@ -30,8 +31,9 @@ export type TemplateName = z.infer<typeof TemplateSchema>;
  * - solve: "equation ; var = value-or-expr" — we substitute and check the equation holds.
  * - relation: a physics law/definition (e.g. "v = u + a*t"). Cannot be proven
  *   symbolically, so it is only units-checked and is never labelled "verified".
+ * - reaction: a chemical equation ("2 H2 + O2 -> 2 H2O"). We count atoms and charge on both sides.
  */
-export const MathTypeSchema = z.enum(["equality", "derivative", "simplify", "solve", "relation"]);
+export const MathTypeSchema = z.enum(["equality", "derivative", "simplify", "solve", "relation", "reaction"]);
 export type MathType = z.infer<typeof MathTypeSchema>;
 
 export const MathItemSchema = z.object({
@@ -182,7 +184,8 @@ export interface StepResult {
   details: string[];
   errors: string[];
 }
-export type SceneBadge = "verified" | "reviewed" | "unverified";
+/** "checking" is only used for the opening title while its review is still running; it is never saved. */
+export type SceneBadge = "verified" | "reviewed" | "unverified" | "checking";
 export interface SceneVerification {
   badge: SceneBadge;
   steps: StepResult[];
@@ -191,7 +194,11 @@ export interface SceneVerification {
   repairAttempts: number;
 }
 
-export type VerifiedScene = Scene & { verification: SceneVerification };
+export type VerifiedScene = Scene & {
+  verification: SceneVerification;
+  /** Graph scenes only: y values at equal steps across xRange, worked out on the server so the browser just draws them. */
+  curve?: (number | null)[];
+};
 
 export interface Lesson extends Omit<LessonDraft, "scenes"> {
   id: string;

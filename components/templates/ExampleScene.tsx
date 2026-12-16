@@ -1,40 +1,40 @@
 "use client";
 import { RichText } from "@/components/Tex";
-import { Heading, MathList, Reveal, revealCount, type TemplateProps } from "./shared";
+import { Heading, MathList, Reveal, SceneColumn, revealCount, type TemplateProps } from "./shared";
 
 export function ExampleScene({ scene, progress }: TemplateProps<"example">) {
   const { heading, given, find, answer } = scene.onScreen;
-  const n = 2 + (scene.math.length ? 1 : 0) + (answer ? 1 : 0);
-  const shown = revealCount(n, progress);
+  const total = 2 + (scene.math.length ? 1 : 0) + (answer ? 1 : 0);
+  const shown = revealCount(total, progress);
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6">
+    <SceneColumn>
       <Heading>
         <RichText text={heading} />
       </Heading>
-      <div className="flex w-full max-w-2xl flex-col gap-4 sm:flex-row sm:justify-center">
-        <Reveal show={shown >= 1} className="rounded-xl bg-white/5 px-5 py-3">
-          <div className="mb-1 text-xs uppercase tracking-wider text-white/50">Given</div>
-          <ul className="space-y-1 text-lg text-white">
+      <dl className="flex flex-wrap justify-center gap-x-[2.5em] gap-y-[0.8em]">
+        {given.length > 0 && (
+          <Reveal show={shown >= 1}>
+            <dt className="text-[0.85em] text-chalk-soft">Given</dt>
             {given.map((g, i) => (
-              <li key={i}>
+              <dd key={i} className="text-[1.1em]">
                 <RichText text={g} />
-              </li>
+              </dd>
             ))}
-          </ul>
-        </Reveal>
-        <Reveal show={shown >= 2} className="rounded-xl bg-white/5 px-5 py-3">
-          <div className="mb-1 text-xs uppercase tracking-wider text-white/50">Find</div>
-          <div className="text-lg text-white">
+          </Reveal>
+        )}
+        <Reveal show={shown >= 2}>
+          <dt className="text-[0.85em] text-chalk-soft">Find</dt>
+          <dd className="text-[1.1em]">
             <RichText text={find} />
-          </div>
+          </dd>
         </Reveal>
-      </div>
+      </dl>
       <MathList scene={scene} show={shown >= 3} />
       {answer && (
-        <Reveal show={shown >= n} className="rounded-xl border border-teal-300/40 px-5 py-2 text-xl text-teal-200">
+        <Reveal show={shown >= total} className="rounded-lg border-2 border-chalk-green px-[1em] py-[0.4em] text-[1.25em] text-chalk-green">
           <RichText text={answer} />
         </Reveal>
       )}
-    </div>
+    </SceneColumn>
   );
 }

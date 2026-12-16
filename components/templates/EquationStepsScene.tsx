@@ -1,28 +1,34 @@
 "use client";
 import { StepBadge } from "@/components/Badges";
 import { RichText, Tex } from "@/components/Tex";
-import { Heading, WriteOn, revealCount, type TemplateProps } from "./shared";
+import { Heading, SceneColumn, WriteOn, revealCount, type TemplateProps } from "./shared";
 
 export function EquationStepsScene({ scene, progress }: TemplateProps<"equationSteps">) {
+  const { heading, stepNotes } = scene.onScreen;
   const shown = revealCount(scene.math.length, progress);
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6">
+    <SceneColumn>
       <Heading>
-        <RichText text={scene.onScreen.heading} />
+        <RichText text={heading} />
       </Heading>
-      <ol className="flex w-full max-w-3xl flex-col gap-4">
+      <ol className="flex w-full max-w-[34em] flex-col gap-[0.9em]">
         {scene.math.map((m, i) => (
           <li key={i}>
-            <WriteOn show={i < shown} className="grid grid-cols-[1fr_auto] items-center gap-3 sm:grid-cols-[8rem_1fr_auto]">
-              <span className="hidden text-right text-sm text-white/50 sm:block">{scene.onScreen.stepNotes?.[i] ?? ""}</span>
-              <span className={`overflow-x-auto text-xl sm:text-2xl ${i === shown - 1 ? "text-white" : "text-white/70"}`}>
+            <WriteOn show={i < shown} className="flex flex-wrap items-center gap-x-[0.8em] gap-y-1">
+              {/* The newest line is bright; earlier lines step back a little. */}
+              <span className={`max-w-full flex-auto overflow-x-auto py-1 text-[1.35em] ${i === shown - 1 ? "" : "text-chalk/75"}`}>
                 <Tex math={m.display} />
               </span>
+              {stepNotes?.[i] && (
+                <span className="text-[0.85em] text-chalk-yellow">
+                  <RichText text={stepNotes[i]} />
+                </span>
+              )}
               <StepBadge result={scene.verification.steps[i]} />
             </WriteOn>
           </li>
         ))}
       </ol>
-    </div>
+    </SceneColumn>
   );
 }

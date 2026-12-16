@@ -13,6 +13,13 @@ const DEFAULT_MODELS: Record<Exclude<ProviderName, "demo">, { draft: string; rev
   google: { draft: "gemini-flash-latest", review: "gemini-flash-latest", chat: "gemini-flash-latest" },
 };
 
+/** A lighter model, tried once when the main one is overloaded. Google's "high demand" errors are common. */
+const DEFAULT_FALLBACK: Record<Exclude<ProviderName, "demo">, string> = {
+  openai: "",
+  anthropic: "",
+  google: "gemini-flash-lite-latest",
+};
+
 const KEY_ENV: Record<Exclude<ProviderName, "demo">, string> = {
   openai: "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
@@ -49,6 +56,17 @@ export function getConfig() {
       review: process.env.REVIEW_MODEL || defaults.review,
       /** Tutor chat model. */
       chat: process.env.CHAT_MODEL || defaults.chat,
+      /** Tried once when a model is overloaded or too slow. Never used for the reviewer. FALLBACK_MODEL=none turns it off. */
+      fallback:
+        process.env.FALLBACK_MODEL === "none" || provider === "demo" ? "" : process.env.FALLBACK_MODEL || DEFAULT_FALLBACK[provider],
+    },
+    /** Time limits in milliseconds, so a hanging AI call never blocks a lesson for minutes. */
+    timeoutMs: {
+      clarify: int("CLARIFY_TIMEOUT_MS", 8_000),
+      /** A whole answer that is not streamed (reviews, repairs). */
+      answer: int("LLM_CALL_TIMEOUT_MS", 45_000),
+      /** A streamed answer that has gone quiet. */
+      silence: int("LLM_SILENCE_TIMEOUT_MS", 20_000),
     },
     maxTokens: {
       clarify: int("MAX_TOKENS_CLARIFY", 400),

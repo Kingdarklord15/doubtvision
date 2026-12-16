@@ -8,7 +8,7 @@ import type { Level } from "@/lib/schema/lesson";
 import { JSON_ONLY, LEVEL_GUIDE, MATH_CHECK_RULES } from "./shared";
 
 export const MINI_SCENE_SYSTEM = `
-You create ONE short animated scene (8–20 seconds) that re-explains a single step of a maths/physics
+You create ONE short animated scene (8–20 seconds) that re-explains a single step of a maths/science
 lesson visually, a different way from the original. One idea only. Same JSON scene format as the lesson.
 
 Templates: "diagram", "concept", "equationSteps", "graph", "comparison", "example", "commonMistake".

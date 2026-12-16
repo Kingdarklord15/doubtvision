@@ -1,41 +1,183 @@
 @import "tailwindcss";
 
-:root {
-  --background: #07090d;
-  --foreground: #f5f5f4;
+/*
+ * The look: a school board on graph paper.
+ * Page = paper, ink and a blue pen. Lessons = green board with coloured chalk.
+ */
+:root,
+.paper {
+  --ok: #14683f;
+  --info: #1d4ed8;
+  --warn: #8a5300;
+  --bad: #b3261e;
+  color-scheme: light;
+}
+
+/* The same four signal colours, but as chalk, for anything drawn on the board. */
+.board {
+  --ok: #9be3b4;
+  --info: #9bd8f7;
+  --warn: #ffd75e;
+  --bad: #ffa9b4;
   color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-lexend), system-ui, sans-serif;
+
+  --color-paper: #f5f8f6;
+  --color-sheet: #fdfefd;
+  --color-rule: #d3ded8;
+  --color-ink: #14231f;
+  --color-ink-soft: #4b5f58;
+  --color-pen: #1d4ed8;
+
+  --color-board: #17342d;
+  --color-frame: #c9d4ce;
+  --color-chalk: #f3f2ea;
+  --color-chalk-soft: #b7c8c0;
+  --color-chalk-yellow: #ffd75e;
+  --color-chalk-blue: #9bd8f7;
+  --color-chalk-green: #9be3b4;
+  --color-chalk-pink: #ffa9b4;
+
+  --color-ok: var(--ok);
+  --color-info: var(--info);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background-color: var(--color-paper);
+  background-image:
+    linear-gradient(rgb(20 104 63 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(20 104 63 / 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
 }
 
-/* Mafs graph colours tuned for the dark stage */
-.MafsView {
-  --mafs-bg: transparent;
-  --mafs-fg: #e7e5e4;
-  --mafs-line-color: rgba(255, 255, 255, 0.08);
-  --mafs-origin-color: rgba(255, 255, 255, 0.45);
+.board {
+  background: var(--color-board);
+  color: var(--color-chalk);
 }
 
-/* Chat markdown */
-.prose-chat p {
-  margin: 0.35rem 0;
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-pen);
+    outline-offset: 2px;
+  }
+  .board :focus-visible {
+    outline-color: var(--color-chalk-yellow);
+  }
+  .paper :focus-visible {
+    outline-color: var(--color-pen);
+  }
+}
+
+/* ---------- Scenes on the board ---------- */
+
+/*
+ * Scene text is sized in "em", and 1em follows the size of the board. So one scene
+ * fits a phone, a laptop, full screen, and the small board inside the chat.
+ */
+.stage {
+  container-type: size;
+  position: relative;
+}
+.stage-text {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  font-size: clamp(var(--stage-min, 15px), min(2.5cqw, 4.6cqh), 38px);
+}
+
+.scene-in {
+  animation: fade-in 0.3s ease-out;
+}
+
+:fullscreen .caption {
+  font-size: clamp(1.125rem, 1.7vw, 2.25rem);
+}
+
+/* Things appear in step with the voice: React adds data-show, CSS does the motion. */
+.reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.45s ease-out,
+    transform 0.45s ease-out;
+}
+.reveal[data-show="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Equations are wiped on from left to right, like writing. */
+.write {
+  opacity: 0;
+  clip-path: inset(-0.5em 100% -0.5em 0);
+  transition:
+    clip-path 0.8s ease-in-out,
+    opacity 0.2s;
+}
+.write[data-show="true"] {
+  opacity: 1;
+  clip-path: inset(-0.5em -0.5em -0.5em 0);
+}
+
+/* Diagram lines draw themselves (pathLength="1" makes every line one unit long). */
+.draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 0.7s ease-in-out,
+    opacity 0.1s;
+}
+.draw[data-show="true"] {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+.pop {
+  opacity: 0;
+  transition: opacity 0.4s ease-out;
+}
+.pop[data-show="true"] {
+  opacity: 1;
+}
+
+/* The graph's curve is uncovered from left to right. */
+.wipe {
+  animation: wipe 1.4s ease-in-out both;
+}
+.after-wipe {
+  animation: fade-in 0.3s 1.3s ease-out both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* ---------- Tutor replies ---------- */
+.prose-chat p,
+.prose-chat ol,
+.prose-chat ul {
+  margin: 0.4rem 0;
   line-height: 1.55;
 }
 .prose-chat ol,
 .prose-chat ul {
-  margin: 0.35rem 0;
-  padding-left: 1.2rem;
+  padding-left: 1.25rem;
 }
 .prose-chat ol {
   list-style: decimal;
@@ -43,18 +185,9 @@ body {
 .prose-chat ul {
   list-style: disc;
 }
-.prose-chat strong {
-  color: #fde68a;
-}
 .prose-chat .katex-display {
   margin: 0.5rem 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-:focus-visible {
-  outline: 2px solid #fcd34d;
-  outline-offset: 2px;
+  overflow: auto hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -62,6 +195,7 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
   }
 }

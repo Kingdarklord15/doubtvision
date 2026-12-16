@@ -5,15 +5,18 @@
  *  1. verify the "check" string (symbolic simplify + numeric spot check, or
  *     derivative / substitution for those types),
  *  2. confirm the LaTeX "display" says the same thing as the "check",
- *  3. run a units check for physics.
+ *  3. run a units check for physics and chemistry.
+ * Chemical equations are checked by counting atoms instead (see reaction.ts).
  * Graph scenes additionally confirm the plotted function equals the equation shown.
  */
 import type { MathNode } from "mathjs";
 import type { MathItem, Scene, StepResult, Subject } from "@/lib/schema/lesson";
+import { sampleFunction } from "@/lib/curve";
 import { latexParts } from "./latex";
 import { freeSymbols, math, parseEquation, splitEquals } from "./mathjs";
 import { numericEquivalent, symbolicDifference, type Verdict } from "./numeric";
-import { checkUnits } from "./units";
+import { checkBalance, sameReaction } from "./reaction";
+import { checkUnits, DEFAULT_SYMBOL_UNITS } from "./units";
 
 export interface CheckContext {
   subject: Subject;
@@ -53,7 +56,8 @@ function isSymbol(node: MathNode): string | null {
   return (node as { isSymbolNode?: boolean }).isSymbolNode ? (node as unknown as { name: string }).name : null;
 }
 
-function coreCheck(item: MathItem): Core {
+/** Every type except "reaction", which has its own check below. */
+function coreCheck(item: MathItem & { type: Exclude<MathItem["type"], "reaction"> }): Core {
   const check = item.check.trim();
   switch (item.type) {
     case "equality":
@@ -171,10 +175,25 @@ function displayMatches(item: MathItem, core: Core): { ok: boolean; detail: stri
   return compared > 0 ? { ok: true, detail: "display matches check" } : { ok: false, detail: "display has nothing to compare" };
 }
 
+function checkReaction(item: MathItem): StepResult {
+  try {
+    const balance = checkBalance(item.check);
+    const details = [`balance: ${balance.detail}`];
+    const errors = balance.ok ? [] : [`The equation is not balanced (${balance.detail})`];
+    if (!sameReaction(item.display, item.check)) {
+      errors.push(`Display/check mismatch: display "${item.display}" does not match check "${item.check}"`);
+    }
+    return { status: errors.length ? "unverified" : "verified", details, errors };
+  } catch (e) {
+    return { status: "unverified", details: [], errors: [`Could not read reaction "${item.check}": ${(e as Error).message}`] };
+  }
+}
+
 export function checkMathItem(item: MathItem, ctx: CheckContext): StepResult {
+  if (item.type === "reaction") return checkReaction(item);
   let core: Core;
   try {
-    core = coreCheck(item);
+    core = coreCheck(item as Parameters<typeof coreCheck>[0]);
   } catch (e) {
     return {
       status: "unverified",
@@ -195,8 +214,11 @@ export function checkMathItem(item: MathItem, ctx: CheckContext): StepResult {
   if (!disp.ok) errors.push(`Display/check mismatch: ${disp.detail}`);
 
   let unitsOk = false;
-  if (ctx.subject === "physics" && core.symbols.size > 0) {
-    const u = checkUnits(item.check, ctx.units);
+  // Physics letters have well-known units (v is m/s…). In chemistry the same letters mean
+  // other things (n, M, V), so there we only use the units the lesson itself gives.
+  const units = ctx.subject === "physics" ? { ...DEFAULT_SYMBOL_UNITS, ...ctx.units } : ctx.subject === "chemistry" ? ctx.units : undefined;
+  if (units && core.symbols.size > 0) {
+    const u = checkUnits(item.check, units);
     details.push(`units: ${u.detail}`);
     if (u.verdict === "fail") errors.push(`Units: ${u.detail}`);
     unitsOk = u.verdict === "pass";
@@ -261,6 +283,9 @@ export function checkGraph(scene: Extract<Scene, { template: "graph" }>): string
   else if (!sameAsFn(last.expr)) errors.push(`Graph label "${label}" does not match the plotted fn "${fn}"`);
   return errors;
 }
+
+/** The graph's points, worked out here so the browser doesn't need to download math.js (over 1 MB). */
+export const sampleCurve = (fn: string, xRange: [number, number]) => sampleFunction(math.compile, fn, xRange);
 
 export interface LocalSceneCheck {
   steps: StepResult[];

@@ -1,40 +1,42 @@
 "use client";
 import { RichText, Tex } from "@/components/Tex";
-import { Heading, MathList, Reveal, WriteOn, revealCount, type TemplateProps } from "./shared";
+import { Heading, MathList, Reveal, SceneColumn, WriteOn, revealCount, type TemplateProps } from "./shared";
 
 export function ConceptScene({ scene, progress }: TemplateProps<"concept">) {
   const { heading, keywords, formula, analogy } = scene.onScreen;
   const items = keywords.length + (formula ? 1 : 0) + (analogy ? 1 : 0) + (scene.math.length ? 1 : 0);
   const shown = revealCount(items + 1, progress) - 1; // heading is always first
-  let k = 0;
-  const next = () => k++ < shown;
+
+  // Order of appearance: analogy, keywords, formula, math.
+  const firstKeyword = analogy ? 1 : 0;
+  const formulaAt = firstKeyword + keywords.length;
+  const mathAt = formulaAt + (formula ? 1 : 0);
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6">
+    <SceneColumn>
       <Heading>
         <RichText text={heading} />
       </Heading>
       {analogy && (
-        <Reveal show={next()} className="rounded-xl border border-amber-300/30 px-4 py-2 text-amber-200">
-          <span aria-hidden>💡 </span>
-          {analogy}
+        <Reveal show={shown > 0} className="text-center text-chalk-yellow">
+          Think of it like this: <RichText text={analogy} />
         </Reveal>
       )}
-      <ul className="flex flex-wrap justify-center gap-3">
-        {keywords.map((kw, i) => (
-          <Reveal key={i} show={next()}>
-            <li className="rounded-full bg-white/10 px-4 py-2 text-base text-white sm:text-lg">
-              <RichText text={kw} />
-            </li>
-          </Reveal>
+      <ul className="flex flex-wrap justify-center gap-[0.7em]">
+        {keywords.map((word, i) => (
+          <li key={i}>
+            <Reveal show={shown > firstKeyword + i} className="rounded-lg border-2 border-chalk/35 px-[0.9em] py-[0.4em] text-[1.05em]">
+              <RichText text={word} />
+            </Reveal>
+          </li>
         ))}
       </ul>
       {formula && (
-        <WriteOn show={next()} className="text-2xl text-teal-200 sm:text-3xl">
+        <WriteOn show={shown > formulaAt} className="text-[1.6em] text-chalk-blue">
           <Tex math={formula} display />
         </WriteOn>
       )}
-      <MathList scene={scene} show={next()} />
-    </div>
+      <MathList scene={scene} show={shown > mathAt} />
+    </SceneColumn>
   );
 }

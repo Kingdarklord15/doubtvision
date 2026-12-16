@@ -1,113 +1,109 @@
 "use client";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SceneBadge } from "@/components/Badges";
+import { Icon } from "@/components/Icon";
 import { ReportButton } from "@/components/ReportButton";
-import { RichText } from "@/components/Tex";
-import { SceneRenderer, TEMPLATE_LABEL } from "@/components/templates";
-import { prefetchAudio, preloadVoices, speak, splitSentences, type SpeakHandle, type VoiceMode } from "@/lib/client/narration";
+import { SceneRenderer } from "@/components/templates";
+import { prefetchAudio, preloadVoices, speak, splitSentences, type VoiceMode } from "@/lib/client/narration";
 import type { Lesson, VerifiedScene } from "@/lib/schema/lesson";
+import { Chapters } from "./Chapters";
+import { Controls, SPEEDS } from "./Controls";
+import { PracticeCard } from "./PracticeCard";
 
-const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
-type Speed = (typeof SPEEDS)[number];
+const DEFAULT_SPEED = 1.25;
 
-function savedSpeed(): Speed {
+function savedSpeed(): number {
   try {
-    const v = Number(localStorage.getItem("dv:speed"));
-    return (SPEEDS as readonly number[]).includes(v) ? (v as Speed) : 1.25;
+    const speed = Number(localStorage.getItem("dv:speed"));
+    return SPEEDS.includes(speed) ? speed : DEFAULT_SPEED;
   } catch {
-    return 1.25;
+    return DEFAULT_SPEED;
   }
 }
 
 export interface PlayerProps {
-  lesson: Omit<Lesson, "scenes">;
+  /** null until the AI has written the lesson's title. */
+  lesson: Omit<Lesson, "scenes"> | null;
   /** Length = total scene count; undefined = still being checked. */
   scenes: (VerifiedScene | undefined)[];
+  /** What is happening now, while the lesson is still being made. */
   statusMessage?: string;
   serverTts?: boolean;
+  /** Start on its own (the student just pressed "Explain it"). */
+  autoPlay?: boolean;
   onAsk(index: number): void;
-  onSceneChange?(index: number): void;
+  onSceneChange(index: number): void;
 }
 
-export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, onSceneChange }: PlayerProps) {
+export function LessonPlayer({ lesson, scenes, statusMessage, serverTts = false, autoPlay = false, onAsk, onSceneChange }: PlayerProps) {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [started, setStarted] = useState(false);
-  const [speed, setSpeedState] = useState<Speed>(1.25);
+  const [sentence, setSentence] = useState(0);
+  const [playing, setPlaying] = useState(autoPlay);
+  const [started, setStarted] = useState(autoPlay);
+  const [finished, setFinished] = useState(false);
+  const [restart, setRestart] = useState(0); // add 1 to say the current scene again
+  const [speed, setSpeedState] = useState(DEFAULT_SPEED);
   const [captions, setCaptions] = useState(true);
   const [voice, setVoice] = useState<VoiceMode>("browser");
-  const setSpeed = (s: Speed) => {
-    setSpeedState(s);
-    try {
-      localStorage.setItem("dv:speed", String(s));
-    } catch {}
-  };
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  const screen = useRef<HTMLDivElement>(null);
 
-  // After hydration: restore the student's speed, warm up voices, prefer the natural server voice.
+  // Things only the browser knows: the student's saved speed, its voices, full screen support.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSpeedState(savedSpeed());
+    setCanFullscreen(document.fullscreenEnabled ?? false);
     preloadVoices();
   }, []);
+  // Prefer the natural server voice once we know it is available.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (serverTts) setVoice((v) => (v === "browser" ? "server" : v));
   }, [serverTts]);
-  const [sentence, setSentence] = useState(0);
-  const [synced, setSynced] = useState(false);
-  const [finished, setFinished] = useState(false);
-  const [showAnswer, setShowAnswer] = useState(false);
-  const [token, setToken] = useState(0); // bump to restart narration
-  const [sidebar, setSidebar] = useState(true);
-  const reduce = useReducedMotion();
 
   const scene = scenes[index];
-  const sentences = useMemo(() => (scene ? splitSentences(scene.narration) : []), [scene]);
-  const sentenceRef = useRef(0);
+  const narration = scene?.narration ?? "";
+  const sentences = useMemo(() => (narration ? splitSentences(narration) : []), [narration]);
+  const nextNarration = scenes[index + 1]?.narration;
+
+  // Latest values for the narration effect below, which must not restart when they change.
+  const latest = useRef({ sentence, total: scenes.length });
   useEffect(() => {
-    sentenceRef.current = sentence;
-  }, [sentence]);
-  const handle = useRef<SpeakHandle | null>(null);
+    latest.current = { sentence, total: scenes.length };
+  }, [sentence, scenes.length]);
 
   // Fetch the natural voice for this scene and the next while the current one plays.
   useEffect(() => {
     if (voice !== "server") return;
-    if (scene) prefetchAudio(splitSentences(scene.narration));
-    const nxt = scenes[index + 1];
-    if (nxt) prefetchAudio(splitSentences(nxt.narration));
-  }, [voice, scene, scenes, index]);
+    prefetchAudio(sentences);
+    if (nextNarration) prefetchAudio(splitSentences(nextNarration));
+  }, [voice, sentences, nextNarration]);
 
-  useEffect(() => onSceneChange?.(index), [index, onSceneChange]);
+  useEffect(() => onSceneChange(index), [index, onSceneChange]);
 
-  // Narration drives playback: speak the current scene, advance when speech ends.
+  // Narration drives playback: speak the current scene, move on when the speech ends.
   useEffect(() => {
-    if (!playing || !scene) return;
-    const h = speak({
+    if (!playing || !sentences.length) return;
+    const speech = speak({
       sentences,
-      startAt: Math.min(sentenceRef.current, Math.max(0, sentences.length - 1)),
+      startAt: Math.min(latest.current.sentence, sentences.length - 1),
       rate: speed,
       mode: voice,
-      lang: lesson.language,
       onSentence: setSentence,
       onEnd: () => {
-        if (index < scenes.length - 1) {
+        if (index < latest.current.total - 1) {
           setSentence(0);
-          setIndex((i) => i + 1);
+          setIndex(index + 1);
         } else {
           setPlaying(false);
           setFinished(true);
         }
       },
     });
-    handle.current = h;
-    return () => h.cancel();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, scene, index, speed, voice, token]);
+    return () => speech.cancel();
+  }, [playing, sentences, index, speed, voice, restart]);
 
-  useEffect(() => () => handle.current?.cancel(), []);
-
-  // The lesson finished streaming while we waited on the "coming next" slot: end instead of waiting.
+  // We were waiting for one more scene, but the lesson turned out to be complete.
   useEffect(() => {
     if (scenes.length && index > scenes.length - 1) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -118,320 +114,170 @@ export function LessonPlayer({ lesson, scenes, statusMessage, serverTts, onAsk, 
   }, [index, scenes.length]);
 
   const go = useCallback(
-    (i: number) => {
-      const next = Math.max(0, Math.min(scenes.length - 1, i));
-      setIndex(next);
+    (to: number) => {
+      setIndex(Math.max(0, Math.min(scenes.length - 1, to)));
       setSentence(0);
-      setSynced(playing);
-      setToken((t) => t + 1);
-      if (next < scenes.length - 1) setFinished(false);
+      setRestart((n) => n + 1);
+      setFinished(false);
     },
-    [playing, scenes.length],
+    [scenes.length],
   );
 
-  const togglePlay = useCallback(() => {
+  const playPause = useCallback(() => {
     setStarted(true);
-    if (!playing) setSynced(true);
-    if (finished && !playing) {
-      setFinished(false);
-      setIndex(0);
-      setSentence(0);
-    }
-    setPlaying((p) => !p);
-  }, [finished, playing]);
+    if (finished) go(0);
+    setPlaying(!playing);
+  }, [finished, go, playing]);
 
   const replay = useCallback(() => {
-    setSentence(0);
-    setSynced(true);
     setStarted(true);
     setPlaying(true);
-    setToken((t) => t + 1);
+    go(index);
+  }, [go, index]);
+
+  const fullscreen = useCallback(() => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else screen.current?.requestFullscreen().catch(() => {});
   }, []);
+
+  const setSpeed = (s: number) => {
+    setSpeedState(s);
+    try {
+      localStorage.setItem("dv:speed", String(s));
+    } catch {}
+  };
 
   // Keyboard controls (ignored while typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, select, [contenteditable=true], dialog")) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === " " || e.key === "k") {
-        if (t.tagName === "BUTTON" && e.key === " ") return; // let the focused button handle it
-        e.preventDefault();
-        togglePlay();
-      } else if (e.key === "ArrowRight") go(index + 1);
-      else if (e.key === "ArrowLeft") go(index - 1);
-      else if (e.key === "r") replay();
-      else if (e.key === "c") setCaptions((c) => !c);
-      else if (e.key === "m") setVoice((v) => (v === "silent" ? "browser" : "silent"));
+      const target = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || target.closest("input, textarea, select, dialog")) return;
+      if (e.key === " " && target.closest("button, a, summary")) return; // let the focused button handle it
+      const actions: Record<string, () => void> = {
+        " ": playPause,
+        k: playPause,
+        ArrowRight: () => scenes[index + 1] && go(index + 1),
+        ArrowLeft: () => go(index - 1),
+        r: replay,
+        c: () => setCaptions((on) => !on),
+        m: () => setVoice((v) => (v !== "silent" ? "silent" : serverTts ? "server" : "browser")),
+        f: fullscreen,
+      };
+      const action = actions[e.key];
+      if (!action) return;
+      e.preventDefault();
+      action();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, index, replay, togglePlay]);
+  }, [fullscreen, go, index, playPause, replay, scenes, serverTts]);
 
-  const progress = synced && sentences.length ? (sentence + 1) / sentences.length : 1;
-  const caption = sentences[sentence] ?? "";
-  const ready = scenes.filter(Boolean).length;
+  // Before the lesson starts, and after it ends, a scene is shown complete.
+  const progress = started && !finished && sentences.length ? (sentence + 1) / sentences.length : 1;
+  const issues = scene?.verification.badge === "unverified" ? scene.verification.issues : [];
+  const practice = lesson?.practiceQuestion;
+  const atEnd = !statusMessage && index === scenes.length - 1;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      {/* Lesson header */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-semibold text-white">{lesson.title}</h1>
-          <p className="text-sm text-amber-200/90">{lesson.assumedMeaning}</p>
-          {lesson.visualLimitations && <p className="mt-1 text-sm text-white/60">ℹ {lesson.visualLimitations}</p>}
-        </div>
-        {statusMessage && (
-          <span role="status" className="flex items-center gap-2 rounded-full bg-white/5 px-3 py-1 text-sm text-white/70">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-amber-300" aria-hidden />
-            {statusMessage} · {ready} scene{ready === 1 ? "" : "s"} ready
-          </span>
-        )}
-      </div>
-
-      <div className="flex min-h-0 flex-1 gap-3">
-        {/* Scene list sidebar */}
-        {sidebar && (
-          <nav aria-label="Scenes" className="hidden w-44 shrink-0 overflow-y-auto rounded-xl border border-white/10 p-2 md:block">
-            <ol className="space-y-1">
-              {scenes.map((s, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    onClick={() => go(i)}
-                    disabled={!s}
-                    aria-current={i === index ? "step" : undefined}
-                    className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${
-                      i === index ? "bg-amber-300/15 text-amber-100" : "text-white/70 hover:bg-white/5"
-                    } disabled:opacity-40`}
-                  >
-                    <span className="w-4 text-white/40">{i + 1}</span>
-                    <span className="flex-1 truncate">{s ? TEMPLATE_LABEL[s.template] : "Coming…"}</span>
-                    {s && (
-                      <span
-                        aria-label={s.verification.badge}
-                        className={
-                          s.verification.badge === "verified"
-                            ? "text-emerald-300"
-                            : s.verification.badge === "reviewed"
-                              ? "text-sky-300"
-                              : "text-amber-300"
-                        }
-                      >
-                        {s.verification.badge === "verified" ? "✓" : s.verification.badge === "reviewed" ? "•" : "⚠"}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
-        )}
-
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {/* Stage */}
-          <section
-            aria-label={`Scene ${index + 1} of ${scenes.length}`}
-            className="relative aspect-[3/4] max-h-[68vh] w-full sm:aspect-video sm:max-h-[62vh] overflow-hidden rounded-2xl border border-white/10 bg-[#0b0e14]"
-          >
-            {scene && (
-              <div className="absolute left-3 top-3 z-10 flex items-center gap-2">
-                <SceneBadge v={scene.verification} />
-              </div>
-            )}
-            {scene && (
-              <div className="absolute right-3 top-3 z-10 flex items-center gap-1">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {/* The board and its ledge. Full screen shows exactly this part. */}
+      <div ref={screen} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border-[6px] border-frame bg-frame shadow-md">
+        <section
+          aria-label={`Scene ${index + 1}`}
+          className="board flex min-h-[26rem] flex-1 flex-col rounded-md max-lg:h-[62dvh] lg:min-h-[20rem]"
+        >
+          <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
+            {scene ? <SceneBadge v={scene.verification} /> : <span />}
+            {scene && lesson && (
+              <div className="flex items-center gap-1 text-sm">
                 <button
                   type="button"
                   onClick={() => {
                     setPlaying(false);
                     onAsk(index);
                   }}
-                  aria-label="Ask about this step"
-                  className="rounded-md bg-white/10 px-2 py-1 text-sm text-white hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-chalk-yellow hover:bg-chalk/10"
                 >
-                  💬<span className="hidden sm:inline"> Ask about this step</span>
+                  <Icon name="chat" className="h-4 w-4" />
+                  Ask about this step
                 </button>
-                <ReportButton lessonId={lesson.id} kind="scene" sceneId={scene.id} context={{ index, template: scene.template }} />
+                <ReportButton
+                  lessonId={lesson.id}
+                  kind="scene"
+                  sceneId={scene.id}
+                  context={{ index, template: scene.template }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-chalk-soft hover:bg-chalk/10"
+                />
               </div>
             )}
-
-            <div className="absolute inset-0 px-4 pb-20 pt-14 sm:px-10 sm:pb-16">
-              <AnimatePresence mode="wait">
-                {scene ? (
-                  <motion.div
-                    key={`${scene.id}-${index}`}
-                    className="h-full"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: reduce ? 0 : 0.3 }}
-                  >
-                    <SceneRenderer scene={scene} progress={progress} />
-                  </motion.div>
-                ) : (
-                  <motion.div key="wait" className="flex h-full items-center justify-center text-white/60" role="status">
-                    Preparing the next scene…
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {captions && started && scene && caption && (
-              <div className="absolute inset-x-0 bottom-3 flex justify-center px-4" aria-live="polite">
-                <p className="max-w-3xl rounded-lg bg-black/75 px-3 py-1.5 text-center text-base text-white sm:text-lg">{caption}</p>
-              </div>
-            )}
-
-            {!started && (
-              <button
-                type="button"
-                onClick={togglePlay}
-                className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/55 text-white"
-                aria-label="Start lesson"
-              >
-                <span className="flex h-20 w-20 items-center justify-center rounded-full bg-amber-300 text-3xl text-black shadow-lg">▶</span>
-                <span className="text-lg">Start lesson</span>
-              </button>
-            )}
-
-            {scene && scene.verification.badge === "unverified" && scene.verification.issues.length > 0 && (
-              <details className="absolute bottom-14 left-3 z-10 max-w-md rounded-lg bg-amber-950/90 px-3 py-2 text-xs text-amber-100">
-                <summary className="cursor-pointer">⚠ Why unverified?</summary>
-                <ul className="mt-1 list-disc space-y-1 pl-4">
-                  {scene.verification.issues.slice(0, 4).map((x, i) => (
-                    <li key={i}>{x}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </section>
-
-          {/* Controls */}
-          <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Player controls">
-            <CtrlButton label="Previous scene (←)" onClick={() => go(index - 1)} disabled={index === 0}>
-              ⏮
-            </CtrlButton>
-            <CtrlButton label={playing ? "Pause (Space)" : "Play (Space)"} onClick={togglePlay} primary>
-              {playing ? "⏸" : "▶"}
-            </CtrlButton>
-            <CtrlButton label="Next scene (→)" onClick={() => go(index + 1)} disabled={index >= scenes.length - 1 || !scenes[index + 1]}>
-              ⏭
-            </CtrlButton>
-            <CtrlButton label="Replay scene (R)" onClick={replay}>
-              ↺
-            </CtrlButton>
-            <span className="mx-1 text-sm tabular-nums text-white/60">
-              {index + 1} / {statusMessage ? "…" : scenes.length}
-            </span>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1 text-sm text-white/70">
-                <span>Speed</span>
-                <select
-                  value={speed}
-                  onChange={(e) => setSpeed(Number(e.target.value) as Speed)}
-                  className="rounded-md border border-white/15 bg-black/40 px-1 py-1 text-white"
-                >
-                  {SPEEDS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}×
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-1 text-sm text-white/70">
-                <span>Voice</span>
-                <select
-                  value={voice}
-                  onChange={(e) => setVoice(e.target.value as VoiceMode)}
-                  className="rounded-md border border-white/15 bg-black/40 px-1 py-1 text-white"
-                >
-                  {serverTts && <option value="server">Natural</option>}
-                  <option value="browser">{serverTts ? "Browser" : "On"}</option>
-                  <option value="silent">Off</option>
-                </select>
-              </label>
-              <CtrlButton label="Captions (C)" onClick={() => setCaptions((c) => !c)} pressed={captions}>
-                CC
-              </CtrlButton>
-              <CtrlButton label="Scene list" onClick={() => setSidebar((s) => !s)} pressed={sidebar} className="hidden md:inline-flex">
-                ☰
-              </CtrlButton>
-            </div>
           </div>
 
-          {/* Mobile scene strip */}
-          <div className="flex gap-1 overflow-x-auto md:hidden" aria-hidden>
-            {scenes.map((s, i) => (
-              <button
-                key={i}
-                type="button"
-                tabIndex={-1}
-                onClick={() => go(i)}
-                disabled={!s}
-                className={`h-1.5 min-w-8 flex-1 rounded-full ${i === index ? "bg-amber-300" : s ? "bg-white/25" : "bg-white/10"}`}
-              />
-            ))}
-          </div>
-
-          {/* Practice question */}
-          {(finished || index === scenes.length - 1) && ready === scenes.length && lesson.practiceQuestion.question && (
-            <section aria-label="Practice question" className="rounded-xl border border-teal-300/30 bg-teal-300/5 p-4">
-              <h2 className="mb-1 text-sm font-semibold uppercase tracking-wider text-teal-200">Your turn</h2>
-              <p className="text-white">
-                <RichText text={lesson.practiceQuestion.question} />
-              </p>
-              {showAnswer ? (
-                <p className="mt-2 text-teal-100">
-                  <RichText text={lesson.practiceQuestion.answer} />
-                </p>
+          <div className="stage min-h-0 flex-1">
+            <div className="stage-text px-4 sm:px-8">
+              {scene ? (
+                <div key={index} className="scene-in h-full">
+                  <SceneRenderer scene={scene} progress={progress} />
+                </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowAnswer(true)}
-                  className="mt-2 rounded-lg bg-teal-300 px-3 py-1.5 text-sm font-semibold text-black"
-                >
-                  Reveal answer
-                </button>
+                <div role="status" className="grid h-full place-items-center text-[1.2em] text-chalk-soft">
+                  <p className="animate-pulse">{index === 0 ? (statusMessage ?? "Opening your lesson…") : "Checking the next scene…"}</p>
+                </div>
               )}
-            </section>
+            </div>
+          </div>
+
+          {issues.length > 0 && (
+            <details className="mx-3 text-sm text-warn">
+              <summary className="cursor-pointer">Why is this unverified?</summary>
+              <ul className="max-h-28 list-disc space-y-1 overflow-y-auto pl-5">
+                {issues.slice(0, 4).map((issue, i) => (
+                  <li key={i}>{issue}</li>
+                ))}
+              </ul>
+            </details>
           )}
+
+          {/* This row keeps its height, so captions never cover or move the scene. */}
+          <div className="grid h-[4.5rem] shrink-0 place-items-center px-4" aria-live="polite">
+            {!started && scene ? (
+              <button
+                type="button"
+                onClick={playPause}
+                className="inline-flex items-center gap-2 rounded-lg bg-chalk-yellow px-6 py-3 text-lg font-bold text-ink hover:brightness-105"
+              >
+                <Icon name="play" />
+                Start lesson
+              </button>
+            ) : (
+              started &&
+              captions && <p className="caption max-w-[60ch] text-balance text-center text-lg leading-snug">{sentences[sentence]}</p>
+            )}
+          </div>
+        </section>
+
+        <div className="px-2 pb-1 pt-1">
+          <Chapters scenes={scenes} index={index} progress={started ? progress : 0} onGo={go} />
+          <Controls
+            playing={playing}
+            hasPrevious={index > 0}
+            hasNext={!!scenes[index + 1]}
+            speed={speed}
+            voice={voice}
+            naturalVoice={serverTts}
+            captions={captions}
+            onPlayPause={playPause}
+            onPrevious={() => go(index - 1)}
+            onNext={() => go(index + 1)}
+            onReplay={replay}
+            onSpeed={setSpeed}
+            onVoice={setVoice}
+            onCaptions={() => setCaptions((on) => !on)}
+            onFullscreen={canFullscreen ? fullscreen : undefined}
+          />
         </div>
       </div>
-    </div>
-  );
-}
 
-function CtrlButton({
-  children,
-  label,
-  onClick,
-  disabled,
-  primary,
-  pressed,
-  className = "",
-}: {
-  children: React.ReactNode;
-  label: string;
-  onClick(): void;
-  disabled?: boolean;
-  primary?: boolean;
-  pressed?: boolean;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={label}
-      aria-label={label}
-      aria-pressed={pressed}
-      className={`inline-flex h-10 min-w-10 items-center justify-center rounded-lg px-2 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-35 ${
-        primary ? "bg-amber-300 text-black hover:bg-amber-200" : pressed ? "bg-white/20 text-white" : "bg-white/8 text-white hover:bg-white/15"
-      } ${className}`}
-    >
-      {children}
-    </button>
+      {atEnd && practice?.question && <PracticeCard question={practice.question} answer={practice.answer} />}
+    </div>
   );
 }

@@ -1,27 +1,29 @@
 /**
- * Units (dimensional analysis) check for physics.
+ * Units (dimensional analysis) check for physics and chemistry.
  *
- * Every symbol gets a dimension vector [M, L, T, I, Θ] from the lesson's
- * "units" map (or a default table). Both sides of each equation must have the
- * same dimensions. Plain numbers are treated as "any" (they may carry hidden
+ * Every symbol gets a dimension vector [M, L, T, I, Θ, N] (mass, length, time,
+ * current, temperature, amount in mol) from the lesson's "units" map. Both
+ * sides of each equation must have the same dimensions. Plain numbers are treated as "any" (they may carry hidden
  * units, e.g. 5 m/s), so purely numeric lines are not units-checked.
  */
 import type { MathNode } from "mathjs";
 import { math, parseEquation, splitEquals } from "./mathjs";
 
 type Dim = number[] | "any";
-const DIMLESS = [0, 0, 0, 0, 0];
+const DIMLESS = [0, 0, 0, 0, 0, 0];
 
 const BASE: Record<string, number[]> = {
-  m: [0, 1, 0, 0, 0], cm: [0, 1, 0, 0, 0], mm: [0, 1, 0, 0, 0], km: [0, 1, 0, 0, 0],
-  s: [0, 0, 1, 0, 0], min: [0, 0, 1, 0, 0], h: [0, 0, 1, 0, 0], hr: [0, 0, 1, 0, 0],
-  kg: [1, 0, 0, 0, 0], g: [1, 0, 0, 0, 0],
-  N: [1, 1, -2, 0, 0], J: [1, 2, -2, 0, 0], W: [1, 2, -3, 0, 0], Pa: [1, -1, -2, 0, 0],
-  Hz: [0, 0, -1, 0, 0], A: [0, 0, 0, 1, 0], C: [0, 0, 1, 1, 0], V: [1, 2, -3, -1, 0],
-  ohm: [1, 2, -3, -2, 0], K: [0, 0, 0, 0, 1], rad: DIMLESS,
+  m: [0, 1, 0, 0, 0, 0], cm: [0, 1, 0, 0, 0, 0], mm: [0, 1, 0, 0, 0, 0], km: [0, 1, 0, 0, 0, 0],
+  s: [0, 0, 1, 0, 0, 0], min: [0, 0, 1, 0, 0, 0], h: [0, 0, 1, 0, 0, 0], hr: [0, 0, 1, 0, 0, 0],
+  kg: [1, 0, 0, 0, 0, 0], g: [1, 0, 0, 0, 0, 0],
+  N: [1, 1, -2, 0, 0, 0], J: [1, 2, -2, 0, 0, 0], W: [1, 2, -3, 0, 0, 0], Pa: [1, -1, -2, 0, 0, 0],
+  Hz: [0, 0, -1, 0, 0, 0], A: [0, 0, 0, 1, 0, 0], C: [0, 0, 1, 1, 0, 0], V: [1, 2, -3, -1, 0, 0],
+  ohm: [1, 2, -3, -2, 0, 0], K: [0, 0, 0, 0, 1, 0], rad: DIMLESS,
+  mol: [0, 0, 0, 0, 0, 1], L: [0, 3, 0, 0, 0, 0], mL: [0, 3, 0, 0, 0, 0], atm: [1, -1, -2, 0, 0, 0], bar: [1, -1, -2, 0, 0, 0],
+  M: [0, -3, 0, 0, 0, 1], eV: [1, 2, -2, 0, 0, 0], T: [1, 0, -2, -1, 0, 0], F: [-1, -2, 4, 2, 0, 0], Wb: [1, 2, -2, -1, 0, 0],
 };
 
-/** Default units for common physics symbols (used when the lesson doesn't say). */
+/** Default units for common physics symbols (used in physics lessons that don't say). */
 export const DEFAULT_SYMBOL_UNITS: Record<string, string> = {
   s: "m", x: "m", d: "m", h: "m", r: "m", l: "m", L: "m", y: "m",
   u: "m/s", v: "m/s", v0: "m/s",
@@ -40,7 +42,7 @@ function eq(a: Dim, b: Dim) {
   return a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
 }
 
-const DIM_NAMES = ["kg", "m", "s", "A", "K"];
+const DIM_NAMES = ["kg", "m", "s", "A", "K", "mol"];
 export function dimToString(d: Dim): string {
   if (d === "any") return "(number)";
   const parts = d.map((p, i) => (p === 0 ? "" : p === 1 ? DIM_NAMES[i] : `${DIM_NAMES[i]}^${p}`)).filter(Boolean);
@@ -103,7 +105,7 @@ export function parseUnit(unit: string): number[] {
   const u = unit.trim().replace(/²/g, "^2").replace(/³/g, "^3").replace(/·/g, "*").replace(/Ω/g, "ohm");
   if (u === "" || u === "1" || u === "-") return DIMLESS;
   const d = dimsOf(math.parse(u), (name) => {
-    if (!(name in BASE)) throw new UnitsError(`unknown unit "${name}"`);
+    if (!(name in BASE)) throw new UnitsError(`__unknown__${name}`);
     return BASE[name];
   }, true);
   return d === "any" ? DIMLESS : d;
@@ -116,10 +118,9 @@ export interface UnitsResult {
 
 /** Checks every equation in a check string ("a = b", "eq ; eq"). */
 export function checkUnits(check: string, units: Record<string, string> = {}): UnitsResult {
-  const table = { ...DEFAULT_SYMBOL_UNITS, ...units };
   const sym = (name: string): Dim => {
-    if (!(name in table)) throw new UnitsError(`__unknown__${name}`);
-    return parseUnit(table[name]);
+    if (!(name in units)) throw new UnitsError(`__unknown__${name}`);
+    return parseUnit(units[name]);
   };
   const equations = check
     .split(";")
@@ -145,7 +146,7 @@ export function checkUnits(check: string, units: Record<string, string> = {}): U
     } catch (err) {
       const msg = (err as Error).message;
       if (msg.startsWith("__unknown__")) {
-        return { verdict: "skipped", detail: `no unit given for symbol "${msg.slice(11)}"` };
+        return { verdict: "skipped", detail: `no known unit for "${msg.slice(11)}"` };
       }
       return { verdict: "fail", detail: `in "${e}": ${msg}` };
     }

@@ -4,7 +4,7 @@
  * still pass through validation, checkers and the UI exactly like real output.
  * The UI shows a "Demo mode" banner whenever this provider is active.
  */
-import { DEMO_DERIVATIVES, DEMO_KINEMATICS, DEMO_PRODUCT_RULE, DEMO_SAMPLE } from "./demo-lessons";
+import { DEMO_DERIVATIVES, DEMO_KINEMATICS, DEMO_PRODUCT_RULE, DEMO_REACTION, DEMO_SAMPLE } from "./demo-lessons";
 import type { LlmClient, LlmRequest } from "./types";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -31,6 +31,7 @@ function pickLesson(text: string) {
   if (/sin/.test(t) && /(x\^?2|x²)/.test(t)) return DEMO_PRODUCT_RULE;
   if (/u\+at|firstequationofmotion|v=u\+/.test(t)) return DEMO_KINEMATICS;
   if (/derivative|calculus|differentiat/.test(t)) return DEMO_DERIVATIVES;
+  if (/balanc.*h2|h2\+o2|h₂\+o₂/.test(t)) return DEMO_REACTION;
   return DEMO_SAMPLE;
 }
 
@@ -47,12 +48,21 @@ function clarify({ doubt, history }: DemoClarifyInput) {
       canonicalTopic: "derivation",
     };
   }
-  const physics = /(v ?= ?u|motion|velocity|acceleration|force|newton|momentum|energy)/.test(d);
+  // A rough word match is enough for the demo; with an AI key the model decides the subject.
+  const subject = /\b(movie|film|cricket|politics|election|poem|song|history of|prime minister|celebrity)\b/.test(d)
+    ? "other"
+    : /(v ?= ?u|motion|velocity|acceleration|force|newton|momentum|energy|light|sky)/.test(d)
+      ? "physics"
+      : /(react|balance|acid|base|atom|molecul|mole\b|bond|periodic|h2|o2)/.test(d)
+        ? "chemistry"
+        : /(photosynthesis|cell|blood|plant|dna|heart|planet|earth|digest)/.test(d)
+          ? "science"
+          : "math";
   return {
     status: "clear",
     mostLikely: ambiguous ? "Derivatives in calculus" : doubt.trim().slice(0, 110),
     options: [],
-    subject: physics ? "physics" : "math",
+    subject,
     canonicalTopic: ambiguous ? "derivatives in calculus" : d.slice(0, 110),
   };
 }
@@ -101,7 +111,7 @@ function chatReply(req: LlmRequest): string {
     return "Try this: find $\\frac{d}{dx}\\left(x \\sin x\\right)$. Tell me your answer and I'll check it!";
   }
   return (
-    "(Demo mode — add an AI key for real answers.) Good question! In this lesson the key idea is to go one " +
+    "(Demo mode: add an AI key for real answers.) Good question! In this lesson the key idea is to go one " +
     "step at a time. Try a quick-action chip below, or ask about a specific step."
   );
 }

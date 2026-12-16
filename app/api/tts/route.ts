@@ -5,8 +5,6 @@
  * (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID). These use your provider quota / are paid.
  * When off, the player uses the free browser Web Speech API.
  */
-import { generateSpeech } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { z } from "zod";
 import { parseBody } from "@/lib/api";
 import { getConfig } from "@/lib/config";
@@ -24,6 +22,7 @@ export async function POST(req: Request) {
 
   if (tts.provider === "google") {
     try {
+      const [{ generateSpeech }, { createGoogleGenerativeAI }] = await Promise.all([import("ai"), import("@ai-sdk/google")]);
       const google = createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
       const result = await generateSpeech({
         model: google.speech(tts.googleModel),

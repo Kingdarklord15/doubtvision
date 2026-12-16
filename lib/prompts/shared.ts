@@ -56,9 +56,12 @@ MATH ITEMS (the "math" array) — every equation a student sees must be machine-
   - "derivative": check: "d/dx (f) = g" meaning g is the derivative of f. Display e.g. "\\frac{d}{dx}\\left(x^{2}\\sin x\\right) = 2x\\sin x + x^{2}\\cos x".
   - "solve": substituting a solution or rearrangement. check: "equation ; var = value-or-expression".
     Examples: "2*x + 3 = 7 ; x = 2"   or   "a = (v - u)/t ; v = u + a*t". Display shows the result, e.g. "v = u + a t".
-  - "relation": a physics law or definition that cannot be proven by algebra (e.g. "v = u + a*t", "F = m*a").
-    It is units-checked only. Use it for physics formulas.
-- Only include steps that are pure math. Never invent a check you are unsure of; leave it out instead.
+  - "relation": a physics or chemistry law or definition that cannot be proven by algebra (e.g. "v = u + a*t", "n = m/M").
+    It is units-checked only. Use it for physics and chemistry formulas.
+  - "reaction": a chemical equation; we count atoms and charge, so it MUST be balanced.
+    check: plain text with spaces around + and the arrow: "2 H2 + O2 -> 2 H2O", "Zn + Cu^2+ -> Zn^2+ + Cu". Use "<=>" for equilibrium.
+    display: the same reaction, e.g. "2\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow 2\\mathrm{H_2O}". Never write an unbalanced one here.
+- Only include steps that are pure math or balanced reactions. If the topic has no equations, leave "math" empty. Never invent a check you are unsure of; leave it out instead.
 `.trim();
 
 /** Strict JSON reminder appended to every JSON-producing prompt. */

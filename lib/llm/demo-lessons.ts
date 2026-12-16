@@ -340,6 +340,109 @@ export const DEMO_DERIVATIVES = {
   },
 };
 
+export const DEMO_REACTION = {
+  title: "Balancing H₂ + O₂ → H₂O",
+  level: "class10",
+  subject: "chemistry",
+  assumedMeaning: "Explaining how to balance the reaction that makes water",
+  scenes: [
+    {
+      id: "s1",
+      template: "title",
+      narration: "Let's balance the reaction that makes water. Hydrogen and oxygen go in. Water comes out.",
+      onScreen: { heading: "Balancing $\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow \\mathrm{H_2O}$", subheading: "Count the atoms" },
+      math: [],
+      durationHintSec: 7,
+    },
+    {
+      id: "s2",
+      template: "concept",
+      narration: "Atoms are never made or destroyed in a reaction. They only change partners. So each side must have the same atoms.",
+      onScreen: {
+        heading: "Atoms only change partners",
+        keywords: ["No atom is lost", "No atom is created", "Same count on both sides"],
+        analogy: "Same building blocks, new model",
+      },
+      math: [],
+      durationHintSec: 9,
+    },
+    {
+      id: "s3",
+      template: "diagram",
+      narration: "Take two hydrogen molecules. Add one oxygen molecule. They rearrange. Out come two water molecules, with nothing left over.",
+      onScreen: {
+        heading: "Two plus one makes two",
+        caption: "4 H atoms and 2 O atoms on each side",
+        elements: [
+          { kind: "circle", x: 14, y: 16, r: 6, label: "H₂", color: "teal", filled: true },
+          { kind: "circle", x: 14, y: 38, r: 6, label: "H₂", color: "teal", filled: true },
+          { kind: "circle", x: 34, y: 27, r: 7, label: "O₂", color: "rose", filled: true },
+          { kind: "arrow", from: [46, 27], to: [62, 27], label: "react" },
+          { kind: "circle", x: 80, y: 14, r: 8, label: "H₂O", color: "accent", filled: true },
+          { kind: "circle", x: 80, y: 40, r: 8, label: "H₂O", color: "accent", filled: true },
+        ],
+      },
+      math: [],
+      durationHintSec: 10,
+    },
+    {
+      id: "s4",
+      template: "equationSteps",
+      narration: "Two waters need four hydrogen atoms. That is two H two. Two waters also need two oxygen atoms. That is one O two. Now both sides match.",
+      onScreen: { heading: "Step by step", stepNotes: ["H atoms", "O atoms", "balanced"] },
+      math: [
+        { display: "2 \\cdot 2 = 4", check: "2*2 = 4", type: "equality" },
+        { display: "1 \\cdot 2 = 2", check: "1*2 = 2", type: "equality" },
+        { display: "2\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow 2\\mathrm{H_2O}", check: "2 H2 + O2 -> 2 H2O", type: "reaction" },
+      ],
+      durationHintSec: 12,
+    },
+    {
+      id: "s5",
+      template: "example",
+      narration: "Try methane burning. Balance carbon first, then hydrogen. Leave oxygen for last, because it stands alone.",
+      onScreen: {
+        heading: "Methane burning",
+        given: ["$\\mathrm{CH_4}$ burns in $\\mathrm{O_2}$", "Makes $\\mathrm{CO_2}$ and $\\mathrm{H_2O}$"],
+        find: "The balanced equation",
+      },
+      math: [
+        {
+          display: "\\mathrm{CH_4} + 2\\mathrm{O_2} \\rightarrow \\mathrm{CO_2} + 2\\mathrm{H_2O}",
+          check: "CH4 + 2 O2 -> CO2 + 2 H2O",
+          type: "reaction",
+        },
+      ],
+      durationHintSec: 10,
+    },
+    {
+      id: "s6",
+      template: "commonMistake",
+      narration: "Never change the small numbers inside a formula. H two O two is hydrogen peroxide, not water. Only change the big numbers in front.",
+      onScreen: {
+        heading: "Common mistake",
+        wrong: "$\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow \\mathrm{H_2O_2}$",
+        right: "$2\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow 2\\mathrm{H_2O}$",
+        why: "Changing a small number makes a different substance",
+      },
+      math: [],
+      durationHintSec: 11,
+    },
+    {
+      id: "s7",
+      template: "recap",
+      narration: "Recap. Count each atom on both sides. Change only the numbers in front. Keep single elements for last.",
+      onScreen: { heading: "Recap", points: ["Count every atom", "Change only the numbers in front", "Do single elements last"] },
+      math: [],
+      durationHintSec: 8,
+    },
+  ],
+  practiceQuestion: {
+    question: "Balance $\\mathrm{N_2} + \\mathrm{H_2} \\rightarrow \\mathrm{NH_3}$.",
+    answer: "$\\mathrm{N_2} + 3\\mathrm{H_2} \\rightarrow 2\\mathrm{NH_3}$: 2 N atoms and 6 H atoms on each side.",
+  },
+};
+
 export const DEMO_SAMPLE = {
   title: "Sample lesson: slope of a line",
   level: "class10",

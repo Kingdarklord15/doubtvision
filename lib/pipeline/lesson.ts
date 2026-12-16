@@ -6,8 +6,12 @@
  * Review groups: [scene 1] alone (so playback can start within seconds),
  * [scenes 2–3], then [everything else]. That is ~4 LLM calls per lesson,
  * which keeps us inside free-tier rate limits.
+ *
+ * The opening title has no maths in it, so it is also sent straight away as a
+ * "preview" (marked "checking…") while its review is still running.
  */
 import { lessonKey } from "@/lib/cache-key";
+import { OUT_OF_SCOPE, StudentError } from "@/lib/errors";
 import { extractJson, generateValidated, type LlmClient } from "@/lib/llm";
 import { formatZodError } from "@/lib/llm/json";
 import { LESSON_SYSTEM, lessonPrompt } from "@/lib/prompts/lesson";
@@ -38,11 +42,21 @@ export interface LessonRequest {
 export interface LessonDeps {
   llm: LlmClient;
   store: Store;
+  /** The saved lesson, if the caller has already looked it up (null = not found). */
+  saved?: Lesson | null;
   demo: boolean;
   maxTokens: { lesson: number; repair: number; review: number };
 }
 
 type Emit = (e: LessonEvent) => void | Promise<void>;
+
+/**
+ * Can this saved lesson be played again? Only when fully checked (a lesson with
+ * an "unverified" scene gets a fresh attempt), and never across demo/real mode.
+ */
+export function isReusable(lesson: Lesson | null, demo: boolean): lesson is Lesson {
+  return !!lesson && !!lesson.demo === demo && lesson.scenes.every((s) => s.verification.badge !== "unverified");
+}
 
 /** After which scene counts a review group closes (1 → scene 1 alone, 3 → scenes 2–3). */
 const GROUP_BOUNDARIES = new Set([1, 3]);
@@ -56,32 +70,47 @@ const FALLBACK_PRACTICE = {
 export async function generateLesson(req: LessonRequest, deps: LessonDeps, emit: Emit) {
   const id = lessonKey(req.topicKey || req.meaning, req.level, req.language);
 
-  const cached = await deps.store.getLesson(id).catch(() => null);
-  // Serve from cache only when fully checked (so a lesson with an "unverified"
-  // scene gets a fresh attempt next time), and never across demo/real mode.
-  if (cached && !!cached.demo === deps.demo && cached.scenes.every((s) => s.verification.badge !== "unverified")) {
+  const cached = deps.saved === undefined ? await deps.store.getLesson(id).catch(() => null) : deps.saved;
+  if (isReusable(cached, deps.demo)) {
     await emit({ type: "status", stage: "cache", message: "Found a ready lesson" });
     const { scenes, ...meta } = cached;
     await emit({ type: "meta", lesson: meta, sceneCount: scenes.length });
     for (let i = 0; i < scenes.length; i++) await emit({ type: "scene", index: i, scene: scenes[i] });
-    await emit({ type: "done", lessonId: id, cached: true, sceneCount: scenes.length });
+    await emit({ type: "done", lessonId: id, cached: true, complete: true, sceneCount: scenes.length });
     return;
   }
 
   await emit({ type: "status", stage: "writing", message: "Writing script…" });
-  const lesson = (await streamLesson(id, req, deps, emit)) ?? (await blockingLesson(id, req, deps, emit));
+  const { lesson, complete } = (await streamLesson(id, req, deps, emit)) ?? {
+    lesson: await blockingLesson(id, req, deps, emit),
+    complete: true,
+  };
 
-  await deps.store.saveLesson(lesson).catch((e) => console.error("saveLesson failed", e));
+  // If the AI was cut off half way, the student still sees what is ready, but we don't keep it.
+  if (complete) await deps.store.saveLesson(lesson).catch((e) => console.error("saveLesson failed", e));
   await emit({ type: "status", stage: "ready", message: "Ready" });
-  await emit({ type: "done", lessonId: id, cached: false, sceneCount: lesson.scenes.length });
+  await emit({ type: "done", lessonId: id, cached: false, complete, sceneCount: lesson.scenes.length });
+}
+
+/** The scene, if it is a plain title with no equations to check. */
+function titleOnly(raw: unknown): VerifiedScene | null {
+  const r = SceneSchema.safeParse(raw);
+  if (!r.success || r.data.template !== "title" || r.data.math.length) return null;
+  return { ...r.data, verification: { badge: "checking", steps: [], issues: [], repairAttempts: 0 } };
 }
 
 /** Fast path. Returns null (having shown nothing) if the stream was unusable, so the caller can fall back. */
-async function streamLesson(id: string, req: LessonRequest, deps: LessonDeps, emit: Emit): Promise<Lesson | null> {
+async function streamLesson(
+  id: string,
+  req: LessonRequest,
+  deps: LessonDeps,
+  emit: Emit,
+): Promise<{ lesson: Lesson; complete: boolean } | null> {
   const parser = createLessonStreamParser();
   let meta: Omit<Lesson, "scenes"> | null = null;
   let ctx: VerifyContext | null = null;
   let arrived = 0;
+  let complete = true;
   let group: Promise<Scene | null>[] = [];
   const usedIds = new Set<string>();
   const verified: VerifiedScene[] = [];
@@ -138,6 +167,7 @@ async function streamLesson(id: string, req: LessonRequest, deps: LessonDeps, em
         const header = h.success
           ? h.data
           : { title: req.meaning.slice(0, 120), level: req.level, subject: "math" as const, assumedMeaning: req.meaning.slice(0, 200) };
+        if (header.subject === "other") throw new StudentError(OUT_OF_SCOPE);
         meta = {
           ...header,
           id,
@@ -161,6 +191,10 @@ async function streamLesson(id: string, req: LessonRequest, deps: LessonDeps, em
       }
       for (const raw of u.scenes) {
         if (!ctx || arrived >= MAX_SCENES) continue;
+        if (arrived === 0) {
+          const title = titleOnly(raw);
+          if (title) await emit({ type: "preview", scene: title });
+        }
         group.push(accept(raw, ctx));
         arrived++;
         if (GROUP_BOUNDARIES.has(arrived)) launchGroup();
@@ -168,6 +202,7 @@ async function streamLesson(id: string, req: LessonRequest, deps: LessonDeps, em
     }
   } catch (e) {
     if (!meta) throw e; // nothing shown yet: the route reports the error
+    complete = false;
     console.error("[lesson] stream ended early:", (e as Error).message);
   }
 
@@ -187,7 +222,7 @@ async function streamLesson(id: string, req: LessonRequest, deps: LessonDeps, em
   }
   const finalMeta = { ...meta, practiceQuestion: practice };
   await emit({ type: "meta", lesson: finalMeta, sceneCount: verified.length });
-  return { ...finalMeta, scenes: verified };
+  return { lesson: { ...finalMeta, scenes: verified }, complete };
 }
 
 /** Slow path (non-streaming, with one validation retry), used if streaming produced nothing usable. */

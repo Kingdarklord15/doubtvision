@@ -17,7 +17,11 @@ export interface HistoryItem {
   doubt: string;
   level: string;
   createdAt: string;
+  /** Topic + level, so the same doubt asked again opens at once. */
+  key?: string;
 }
+
+export const historyKey = (topicKey: string, level: string) => `${topicKey.trim().toLowerCase()}|${level}`;
 
 function safe<T>(fn: () => T, fallback: T): T {
   try {
@@ -31,9 +35,9 @@ export function getHistory(): HistoryItem[] {
   return safe(() => JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]") as HistoryItem[], []);
 }
 
-export function saveLessonLocally(lesson: Lesson) {
+export function saveLessonLocally(lesson: Lesson, key: string) {
   safe(() => {
-    const item: HistoryItem = { id: lesson.id, title: lesson.title, doubt: lesson.doubt, level: lesson.level, createdAt: lesson.createdAt };
+    const item: HistoryItem = { id: lesson.id, title: lesson.title, doubt: lesson.doubt, level: lesson.level, createdAt: lesson.createdAt, key };
     const list = [item, ...getHistory().filter((h) => h.id !== lesson.id)];
     const removed = list.slice(MAX_HISTORY);
     localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
@@ -47,6 +51,13 @@ export function getLocalLesson(id: string): Lesson | null {
     const raw = localStorage.getItem(LESSON_PREFIX + id);
     return raw ? (JSON.parse(raw) as Lesson) : null;
   }, null);
+}
+
+/** A finished lesson for this topic, if this browser has one. Demo and "unverified" lessons get a fresh try. */
+export function findLocalLesson(key: string): Lesson | null {
+  const item = getHistory().find((h) => h.key === key);
+  const lesson = item ? getLocalLesson(item.id) : null;
+  return lesson && !lesson.demo && lesson.scenes.every((s) => s.verification.badge !== "unverified") ? lesson : null;
 }
 
 export function clearHistory() {

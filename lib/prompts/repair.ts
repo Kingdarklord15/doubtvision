@@ -9,11 +9,12 @@ import type { Level, Scene } from "@/lib/schema/lesson";
 import { JSON_ONLY, LEVEL_GUIDE, MATH_CHECK_RULES } from "./shared";
 
 export const REPAIR_SYSTEM = `
-You are fixing ONE scene of a short animated maths/physics lesson. Automatic checkers or a
+You are fixing ONE scene of a short animated maths/science lesson. Automatic checkers or a
 strict reviewer found specific problems. Fix exactly those problems and keep everything else.
 
 - Keep the same "id". Keep the same "template" unless the problem cannot be fixed without changing it.
 - If a math step is wrong, correct BOTH "display" and "check" so they state the same, true thing.
+- If a reaction is not balanced, fix the numbers in front (never the formulas) in BOTH "display" and "check".
 - If a check could not be parsed, rewrite it in plain math.js syntax (explicit *, ^, no words).
 - If a step cannot be made machine-checkable, remove that math item rather than leave a wrong one.
 - If units mismatch, fix the formula (or the "units" note in narration), never fudge units.

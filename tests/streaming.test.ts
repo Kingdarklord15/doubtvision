@@ -3,6 +3,7 @@ import { createDemoClient } from "@/lib/llm/demo";
 import { DEMO_KINEMATICS, DEMO_PRODUCT_RULE } from "@/lib/llm/demo-lessons";
 import type { LlmClient, LlmRequest } from "@/lib/llm/types";
 import { generateLesson } from "@/lib/pipeline/lesson";
+import { isRunning, watchRun } from "@/lib/pipeline/shared-run";
 import { createLessonStreamParser } from "@/lib/pipeline/stream-parser";
 import type { LessonEvent } from "@/lib/schema/events";
 import type { Lesson } from "@/lib/schema/lesson";
@@ -91,5 +92,99 @@ describe("streamed generation", () => {
     const scenes = events.flatMap((e) => (e.type === "scene" ? [e.scene] : []));
     expect(scenes).toHaveLength(8);
     expect(scenes.every((s) => s.verification.badge !== "unverified")).toBe(true);
+  });
+});
+
+describe("instant start and scope", () => {
+  const req = { doubt: "d", meaning: "m", topicKey: "t", level: "class12" as const, language: "en" };
+  const limits = { lesson: 1, repair: 1, review: 1 };
+
+  it("sends the title before its review is back, then replaces it with the reviewed one", async () => {
+    let reviewDone = false;
+    const llm: LlmClient = {
+      name: "fake",
+      async generate() {
+        await new Promise((r) => setTimeout(r, 20));
+        reviewDone = true;
+        return '{"pass":true,"issues":[]}';
+      },
+      async *stream() {
+        yield JSON.stringify(DEMO_PRODUCT_RULE);
+      },
+    };
+    const events: LessonEvent[] = [];
+    let previewBeforeReview = false;
+    await generateLesson(req, { llm, store: store(), demo: false, maxTokens: limits }, (e) => {
+      if (e.type === "preview") previewBeforeReview = !reviewDone;
+      events.push(e);
+    });
+    expect(previewBeforeReview).toBe(true);
+    const preview = events.find((e) => e.type === "preview");
+    expect(preview?.type === "preview" && preview.scene.verification.badge).toBe("checking");
+    const first = events.find((e) => e.type === "scene");
+    expect(first?.type === "scene" && [first.index, first.scene.verification.badge]).toEqual([0, "reviewed"]);
+  });
+
+  it("politely refuses anything that is not maths or science", async () => {
+    const llm: LlmClient = {
+      name: "fake",
+      generate: async () => "{}",
+      async *stream() {
+        yield '{"title":"Cricket","level":"class10","subject":"other","assumedMeaning":"cricket","scenes":[],"practiceQuestion":{}}';
+      },
+    };
+    await expect(generateLesson(req, { llm, store: store(), demo: false, maxTokens: limits }, () => {})).rejects.toThrow(/maths, physics, chemistry/);
+  });
+});
+
+describe("shared runs", () => {
+  it("two viewers of the same lesson share one generation, and it survives one leaving", async () => {
+    let runs = 0;
+    let finish = () => {};
+    const gate = new Promise<void>((r) => (finish = r));
+    const generate = async (emit: (e: LessonEvent) => void) => {
+      runs++;
+      emit({ type: "status", stage: "writing", message: "one" });
+      await gate;
+      emit({ type: "status", stage: "ready", message: "two" });
+    };
+    const a: string[] = [];
+    const b: string[] = [];
+    const push = (list: string[]) => (e: LessonEvent) => void (e.type === "status" && list.push(e.message));
+    const first = watchRun("x", generate, push(a));
+    first.leave();
+    const second = watchRun("x", generate, push(b));
+    expect(isRunning("x")).toBe(true);
+    finish();
+    await second.finished;
+    expect(runs).toBe(1);
+    expect(a).toEqual(["one"]);
+    expect(b).toEqual(["one", "two"]);
+    expect(isRunning("x")).toBe(false);
+  });
+});
+
+describe("AI cut off half way", () => {
+  it("shows the scenes that arrived but does not save the short lesson", async () => {
+    const text = JSON.stringify(DEMO_PRODUCT_RULE);
+    const llm: LlmClient = {
+      name: "fake",
+      generate: async () => '{"pass":true,"issues":[]}',
+      async *stream() {
+        yield text.slice(0, text.length / 2);
+        throw new Error("connection lost");
+      },
+    };
+    const s = store();
+    const events: LessonEvent[] = [];
+    await generateLesson(
+      { doubt: "d", meaning: "m", topicKey: "cut", level: "class12", language: "en" },
+      { llm, store: s, demo: false, maxTokens: { lesson: 1, repair: 1, review: 1 } },
+      (e) => void events.push(e),
+    );
+    const done = events.at(-1);
+    expect(done).toMatchObject({ type: "done", complete: false });
+    expect(events.filter((e) => e.type === "scene").length).toBeGreaterThan(1);
+    expect(done?.type === "done" && (await s.getLesson(done.lessonId))).toBeNull();
   });
 });

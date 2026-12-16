@@ -1,11 +1,23 @@
 import "server-only";
-import { getConfig } from "@/lib/config";
+import { getConfig, type ProviderName } from "@/lib/config";
 import { createDemoClient } from "./demo";
-import { createProviderClient } from "./provider";
 import type { LlmClient } from "./types";
 
 export * from "./types";
 export { generateValidated, extractJson, LlmJsonError } from "./json";
+
+/** The real AI client is loaded on first use, so demo mode never loads it at all. */
+function createLazyProvider(provider: Exclude<ProviderName, "demo">): LlmClient {
+  let real: Promise<LlmClient> | undefined;
+  const load = () => (real ??= import("./provider").then((m) => m.createProviderClient(provider)));
+  return {
+    name: provider,
+    generate: async (req) => (await load()).generate(req),
+    async *stream(req) {
+      yield* (await load()).stream(req);
+    },
+  };
+}
 
 let cached: { key: string; client: LlmClient } | null = null;
 
@@ -15,7 +27,7 @@ export function getLlm(): LlmClient {
   const { provider, models } = getConfig();
   const key = `${provider}|${models.draft}|${models.review}|${models.chat}`;
   if (cached?.key === key) return cached.client;
-  cached = { key, client: provider === "demo" ? createDemoClient() : createProviderClient(provider) };
+  cached = { key, client: provider === "demo" ? createDemoClient() : createLazyProvider(provider) };
   return cached.client;
 }
 

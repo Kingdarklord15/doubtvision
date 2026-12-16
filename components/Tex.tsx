@@ -1,10 +1,17 @@
 "use client";
+import "katex/dist/katex.min.css";
 import katex from "katex";
 import { memo } from "react";
+import { plainChemistry } from "@/lib/chem";
 
 /** Renders one LaTeX expression with KaTeX. Never throws: bad LaTeX shows as red source. */
 export const Tex = memo(function Tex({ math, display = false, className }: { math: string; display?: boolean; className?: string }) {
-  const html = katex.renderToString(math, { displayMode: display, throwOnError: false, strict: "ignore", output: "htmlAndMathml" });
+  const html = katex.renderToString(plainChemistry(math), {
+    displayMode: display,
+    throwOnError: false,
+    strict: "ignore",
+    output: "htmlAndMathml",
+  });
   return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 

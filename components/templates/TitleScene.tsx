@@ -1,22 +1,19 @@
 "use client";
 import { RichText } from "@/components/Tex";
-import { Reveal, type TemplateProps } from "./shared";
+import { Reveal, SceneColumn, type TemplateProps } from "./shared";
 
 export function TitleScene({ scene, progress }: TemplateProps<"title">) {
+  const { heading, subheading } = scene.onScreen;
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
-      <Reveal show>
-        <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl">
-          <RichText text={scene.onScreen.heading} />
-        </h1>
-      </Reveal>
-      {scene.onScreen.subheading && (
-        <Reveal show={progress > 0.2} delay={0.2}>
-          <p className="text-lg text-amber-300 sm:text-xl">
-            <RichText text={scene.onScreen.subheading} />
-          </p>
+    <SceneColumn>
+      <h1 className="text-balance text-center text-[2.4em] font-extrabold leading-tight tracking-tight">
+        <RichText text={heading} />
+      </h1>
+      {subheading && (
+        <Reveal show={progress > 0.2} className="text-center text-[1.2em] text-chalk-yellow">
+          <RichText text={subheading} />
         </Reveal>
       )}
-    </div>
+    </SceneColumn>
   );
 }

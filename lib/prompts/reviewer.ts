@@ -10,7 +10,7 @@ import type { Level } from "@/lib/schema/lesson";
 import { JSON_ONLY, LEVEL_GUIDE } from "./shared";
 
 export const REVIEWER_SYSTEM = `
-You are a strict, experienced maths/physics examiner reviewing a short animated lesson script
+You are a strict, experienced maths and science examiner reviewing a short animated lesson script
 written for Indian students. You did NOT write it. Your job is to catch teaching errors before a
 student sees them.
 

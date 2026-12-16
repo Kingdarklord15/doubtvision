@@ -40,8 +40,10 @@ let cachedVoice: SpeechSynthesisVoice | null | undefined;
 function voiceScore(v: SpeechSynthesisVoice): number {
   if (!v.lang.toLowerCase().startsWith("en")) return -1;
   let s = 0;
-  if (/natural|neural|online/i.test(v.name)) s += 100; // Edge "Microsoft … Online (Natural)"
-  else if (/google/i.test(v.name)) s += 60; // Chrome's Google voices
+  if (/natural|neural|online/i.test(v.name))
+    s += 100; // Edge "Microsoft … Online (Natural)"
+  else if (/google/i.test(v.name))
+    s += 60; // Chrome's Google voices
   else if (/premium|enhanced|siri/i.test(v.name)) s += 50; // Safari
   if (/en[-_]IN/i.test(v.lang)) s += 15;
   else if (/en[-_]GB/i.test(v.lang)) s += 8;
@@ -88,50 +90,67 @@ export function prefetchAudio(sentences: string[]) {
 }
 
 /**
- * Natural (server) voice: ONE audio clip per scene instead of one per sentence —
+ * Natural (server) voice: ONE audio clip per scene instead of one per sentence:
  * far fewer requests and no gaps. Captions follow the clip's playback position.
+ * Resuming in the middle of a scene jumps inside the same clip, so a pause never
+ * costs a second request.
  * Falls back to the browser voice if the clip can't be fetched or played.
  */
 function speakServer(opts: SpeakOptions): SpeakHandle {
   let cancelled = false;
   let audio: HTMLAudioElement | null = null;
+  let url = "";
   let inner: SpeakHandle | null = null;
-  const rest = opts.sentences.slice(opts.startAt);
-  const text = rest.join(" ");
-  const total = text.length || 1;
-  let acc = 0;
-  const ends = rest.map((x) => (acc += x.length + 1) / total); // fraction of audio at each sentence end
+  const text = opts.sentences.join(" ");
+  let length = 0;
+  const ends = opts.sentences.map((x) => (length += x.length + 1) / (text.length + 1)); // where each sentence ends, 0..1
+  const from = opts.startAt > 0 ? ends[opts.startAt - 1] : 0;
 
+  const stop = () => {
+    audio?.pause();
+    audio = null;
+    if (url) URL.revokeObjectURL(url);
+    url = "";
+  };
   const viaBrowser = () => {
-    if (cancelled) return;
+    if (cancelled || inner) return;
+    stop();
     inner = speak({ ...opts, mode: browserSpeechAvailable() ? "browser" : "silent" });
   };
+
   opts.onSentence(opts.startAt);
   fetchAudio(text)
     .then((blob) => {
       if (cancelled) return;
-      audio = new Audio(URL.createObjectURL(blob));
-      audio.playbackRate = opts.rate;
-      let last = 0;
-      audio.ontimeupdate = () => {
-        if (!audio || !audio.duration) return;
-        const f = audio.currentTime / audio.duration;
-        const k = Math.max(0, ends.findIndex((e) => f < e));
-        if (k !== last) {
-          last = k;
-          opts.onSentence(opts.startAt + k);
+      url = URL.createObjectURL(blob);
+      const clip = new Audio(url);
+      audio = clip;
+      clip.playbackRate = opts.rate;
+      let current = opts.startAt;
+      clip.onloadedmetadata = () => {
+        if (from && Number.isFinite(clip.duration)) clip.currentTime = clip.duration * from;
+      };
+      clip.ontimeupdate = () => {
+        if (!clip.duration || clip.currentTime < clip.duration * from) return;
+        const at = ends.findIndex((end) => clip.currentTime / clip.duration < end);
+        if (at >= 0 && at !== current) {
+          current = at;
+          opts.onSentence(at);
         }
       };
-      audio.onended = () => !cancelled && opts.onEnd();
-      audio.onerror = viaBrowser;
-      audio.play().catch(viaBrowser);
+      clip.onended = () => {
+        stop();
+        if (!cancelled) opts.onEnd();
+      };
+      clip.onerror = viaBrowser;
+      clip.play().catch(viaBrowser);
     })
     .catch(viaBrowser);
+
   return {
     cancel() {
       cancelled = true;
-      audio?.pause();
-      audio = null;
+      stop();
       inner?.cancel();
     },
   };
@@ -159,9 +178,6 @@ export function speak(opts: SpeakOptions): SpeakHandle {
 
     if (mode === "silent") return fallback();
 
-    speakBrowser();
-
-    function speakBrowser() {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = opts.rate;
     u.lang = opts.lang === "en" || !opts.lang ? "en-IN" : opts.lang;
@@ -178,18 +194,15 @@ export function speak(opts: SpeakOptions): SpeakHandle {
       // If speech "ended" implausibly fast (no voices installed, synthesis failed),
       // keep the scene on screen for normal reading time instead of racing ahead.
       const elapsed = performance.now() - startedAt;
-      const minimum = expected * 0.35;
-      if (elapsed < minimum) timer = setTimeout(() => !cancelled && next(i + 1), expected - elapsed);
+      if (elapsed < expected * 0.35) timer = setTimeout(() => next(i + 1), expected - elapsed);
       else next(i + 1);
     };
     u.onend = finish;
     u.onerror = (e) => {
-      if ((e as SpeechSynthesisErrorEvent).error === "interrupted" || (e as SpeechSynthesisErrorEvent).error === "canceled") return;
-      finish();
+      if (e.error !== "interrupted" && e.error !== "canceled") finish();
     };
-    timer = setTimeout(finish, estimateMs(text, opts.rate) * 2.5 + 3000);
+    timer = setTimeout(finish, expected * 2.5 + 3000);
     window.speechSynthesis.speak(u);
-    }
   };
 
   if (browserSpeechAvailable()) window.speechSynthesis.cancel();

@@ -9,7 +9,7 @@
  * Scenes are emitted in order as soon as each one is final, so the player can
  * start on scene 1 while later scenes are still being repaired.
  */
-import { checkSceneLocal, type CheckContext } from "@/lib/checkers";
+import { checkSceneLocal, sampleCurve, type CheckContext } from "@/lib/checkers";
 import { generateValidated, type LlmClient } from "@/lib/llm";
 import { REPAIR_SYSTEM, repairPrompt } from "@/lib/prompts/repair";
 import { REVIEWER_SYSTEM, reviewerPrompt } from "@/lib/prompts/reviewer";
@@ -125,6 +125,9 @@ export async function verifyScene(ctx: VerifyContext, scene: Scene, review: Revi
     issues,
     repairAttempts: attempts,
   };
+  if (current.template === "graph") {
+    return { ...current, verification, curve: sampleCurve(current.onScreen.fn, current.onScreen.xRange) };
+  }
   return { ...current, verification } as VerifiedScene;
 }
 

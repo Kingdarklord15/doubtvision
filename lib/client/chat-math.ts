@@ -22,7 +22,7 @@ export function extractChecks(raw: string): MathItem[] {
     if (!Array.isArray(arr)) return [];
     return arr
       .filter((x) => x && typeof x.display === "string" && typeof x.check === "string" && typeof x.type === "string")
-      .filter((x) => ["equality", "derivative", "simplify", "solve", "relation"].includes(x.type))
+      .filter((x) => ["equality", "derivative", "simplify", "solve", "relation", "reaction"].includes(x.type))
       .slice(0, 8)
       .map((x) => ({ display: x.display.slice(0, 400), check: x.check.slice(0, 400), type: x.type }));
   } catch {
@@ -30,14 +30,16 @@ export function extractChecks(raw: string): MathItem[] {
   }
 }
 
-/** Equations (math containing "=") shown in the reply. */
+const REACTION = /\\(?:mathrm|ce)\b.*(?:rightarrow|rightleftharpoons|->|<=>)/;
+
+/** Equations (math containing "=") and chemical reactions shown in the reply. */
 export function equationsIn(text: string): string[] {
   const out: string[] = [];
   const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const tex = (m[1] ?? m[2]).trim();
-    if (/(^|[^<>!\\])=/.test(tex)) out.push(tex);
+    if (/(^|[^<>!\\])=(?!>)/.test(tex) || REACTION.test(tex)) out.push(tex);
   }
   return [...new Set(out)];
 }
