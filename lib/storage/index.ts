@@ -7,7 +7,7 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getConfig } from "@/lib/config";
-import type { Lesson } from "@/lib/schema/lesson";
+import type { Lesson, VerifiedScene } from "@/lib/schema/lesson";
 
 export interface Report {
   lessonId: string;
@@ -25,17 +25,32 @@ export interface ChatRecord {
   content: string;
 }
 
+/** A doubt the clarify model judged clear, and what it meant (lets the next identical doubt skip the LLM). */
+export interface DoubtAlias {
+  mostLikely: string;
+  canonicalTopic: string;
+  subject: "math" | "physics" | "other";
+}
+
 export interface Store {
   readonly kind: "supabase" | "memory";
   getLesson(id: string): Promise<Lesson | null>;
   saveLesson(lesson: Lesson): Promise<void>;
   saveReport(report: Report): Promise<void>;
   saveChat(records: ChatRecord[]): Promise<void>;
+  /* Optional extras (older stores and test doubles may not have them). */
+  getAlias?(key: string): Promise<DoubtAlias | null>;
+  saveAlias?(key: string, alias: DoubtAlias): Promise<void>;
+  /** Scene-level cache of fully verified scenes (see lib/pipeline/scene-cache.ts). */
+  getScene?(key: string): Promise<VerifiedScene | null>;
+  saveScene?(key: string, scene: VerifiedScene): Promise<void>;
 }
 
 class MemoryStore implements Store {
   readonly kind = "memory" as const;
   private lessons = new Map<string, Lesson>();
+  private aliases = new Map<string, DoubtAlias>();
+  private scenes = new Map<string, VerifiedScene>();
   reports: (Report & { createdAt: string })[] = [];
   chats: (ChatRecord & { createdAt: string })[] = [];
   private static MAX_LESSONS = 500;
@@ -49,6 +64,20 @@ class MemoryStore implements Store {
       if (oldest) this.lessons.delete(oldest);
     }
     this.lessons.set(lesson.id, lesson);
+  }
+  async getAlias(key: string) {
+    return this.aliases.get(key) ?? null;
+  }
+  async saveAlias(key: string, alias: DoubtAlias) {
+    if (this.aliases.size >= 5000) this.aliases.delete(this.aliases.keys().next().value as string);
+    this.aliases.set(key, alias);
+  }
+  async getScene(key: string) {
+    return this.scenes.get(key) ?? null;
+  }
+  async saveScene(key: string, scene: VerifiedScene) {
+    if (this.scenes.size >= 5000) this.scenes.delete(this.scenes.keys().next().value as string);
+    this.scenes.set(key, scene);
   }
   async saveReport(report: Report) {
     this.reports.push({ ...report, createdAt: new Date().toISOString() });
@@ -74,6 +103,24 @@ class SupabaseStore implements Store {
     const { error } = await this.db
       .from("lessons")
       .upsert({ id: lesson.id, title: lesson.title, level: lesson.level, data: lesson, created_at: lesson.createdAt });
+    if (error) throw error;
+  }
+  async getAlias(key: string) {
+    const { data, error } = await this.db.from("doubt_aliases").select("data").eq("key", key).maybeSingle();
+    if (error) throw error;
+    return (data?.data as DoubtAlias) ?? null;
+  }
+  async saveAlias(key: string, alias: DoubtAlias) {
+    const { error } = await this.db.from("doubt_aliases").upsert({ key, data: alias });
+    if (error) throw error;
+  }
+  async getScene(key: string) {
+    const { data, error } = await this.db.from("scene_cache").select("data").eq("key", key).maybeSingle();
+    if (error) throw error;
+    return (data?.data as VerifiedScene) ?? null;
+  }
+  async saveScene(key: string, scene: VerifiedScene) {
+    const { error } = await this.db.from("scene_cache").upsert({ key, data: scene });
     if (error) throw error;
   }
   async saveReport(r: Report) {

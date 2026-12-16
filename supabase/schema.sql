@@ -35,3 +35,23 @@ create index if not exists reports_lesson_idx on reports (lesson_id);
 alter table lessons enable row level security;
 alter table chat_messages enable row level security;
 alter table reports enable row level security;
+
+-- Doubts the clarify model judged clear (lets identical doubts skip the clarify LLM call).
+create table if not exists doubt_aliases (
+  key text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table doubt_aliases enable row level security;
+
+-- Fully verified scenes, reusable when the same outline stub comes up again.
+create table if not exists scene_cache (
+  key text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table scene_cache enable row level security;
+
+-- Optional: natural-voice audio cache (TTS_PROVIDER != none). Create a PRIVATE
+-- Storage bucket named "tts-audio" (Dashboard → Storage → New bucket). Without it,
+-- clips are cached in memory only.

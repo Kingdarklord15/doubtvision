@@ -172,6 +172,62 @@ export const LessonDraftSchema = z
   });
 export type LessonDraft = z.infer<typeof LessonDraftSchema>;
 
+/* ---------- Plan (outline) ---------- */
+
+/** One line of the outline: what a scene must do, before it is written. */
+export const SceneStubSchema = z.object({
+  id: z.string().min(1).max(40),
+  template: TemplateSchema,
+  goal: z.string().min(1).max(200),
+  /** Equations the scene must show, in math.js syntax (optional). */
+  key_equations: z.array(z.string().min(1).max(200)).max(4).optional(),
+  duration_s: z.number().min(3).max(40),
+});
+export type SceneStub = z.infer<typeof SceneStubSchema>;
+
+/**
+ * The fast "plan" call returns only this outline. Scene 1 (the title scene) is
+ * written in parallel with the plan, so the outline lists the 4–7 scenes after it.
+ */
+export const LessonPlanSchema = z
+  .object({
+    title: z.string().min(1).max(120),
+    level: LevelSchema,
+    language: z.string().max(20).default("en"),
+    subject: SubjectSchema.default("math"),
+    assumedMeaning: z.string().min(1).max(200),
+    units: z.record(z.string(), z.string().max(30)).optional(),
+    visualLimitations: z.string().max(200).optional(),
+    scenes: z.array(SceneStubSchema).min(4).max(7),
+    practiceQuestion: PracticeSchema,
+  })
+  .superRefine((p, ctx) => {
+    const ids = new Set<string>(["s1"]);
+    for (const s of p.scenes) {
+      if (ids.has(s.id)) ctx.addIssue({ code: "custom", message: `Duplicate or reserved scene id ${s.id} (s1 is the title scene)`, path: ["scenes"] });
+      ids.add(s.id);
+    }
+  });
+export type LessonPlan = z.infer<typeof LessonPlanSchema>;
+
+/**
+ * Validates one drafted scene against its stub: the normal SceneSchema plus the
+ * per-scene rules LessonDraftSchema applies to a whole lesson (stricter, never looser).
+ */
+export function sceneForStub(stub: Pick<SceneStub, "id" | "template">) {
+  return SceneSchema.superRefine((s, ctx) => {
+    if (s.template !== stub.template) {
+      ctx.addIssue({ code: "custom", message: `template must be "${stub.template}" (got "${s.template}")`, path: ["template"] });
+    }
+    if (s.template === "graph" && s.math.length === 0) {
+      ctx.addIssue({ code: "custom", message: `Graph scene needs a math item "y = <fn>"`, path: ["math"] });
+    }
+    if (s.template === "equationSteps" && s.math.length === 0) {
+      ctx.addIssue({ code: "custom", message: `equationSteps scene needs math items`, path: ["math"] });
+    }
+  });
+}
+
 /* ---------- Verification results attached by the checkers ---------- */
 
 /** verified = proven by algebra; units-ok = physics law with matching units; reviewed = definition (not provable); unverified = failed or unreadable. */

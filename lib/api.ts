@@ -20,7 +20,10 @@ export function friendlyError(e: unknown): string {
   const msg = (e as Error)?.message ?? String(e);
   console.error("[api]", msg);
   if (/api key|401|403|unauthori/i.test(msg)) return "The AI service rejected our key. Please check the server configuration.";
+  if (/high demand|overloaded|unavailable|503|529/i.test(msg))
+    return "The AI model is overloaded right now (the provider reports high demand). Please try again in a minute.";
   if (/rate|429|quota/i.test(msg)) return "The AI service is busy right now. Please try again in a minute.";
+  if (/timeout|timed out/i.test(msg)) return "The AI service is responding too slowly right now. Please try again in a minute.";
   if (/schema|JSON/i.test(msg)) return "The AI wrote a lesson we couldn't read, even after a retry. Please try again.";
   return "Something went wrong while preparing your lesson. Please try again.";
 }

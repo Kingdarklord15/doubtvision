@@ -8,7 +8,8 @@
  * (common for trig identities; the numeric check then decides).
  */
 import type { MathNode } from "mathjs";
-import { freeSymbols, math } from "./mathjs";
+import { assertTime } from "./deadline";
+import { freeSymbols, math, memoString, parse } from "./mathjs";
 
 export type Verdict = "pass" | "fail" | "inconclusive";
 
@@ -38,13 +39,27 @@ export interface NumericResult {
   detail: string;
 }
 
-export function numericEquivalent(
-  a: MathNode | string,
-  b: MathNode | string,
-  opts: { range?: [number, number]; seed?: number; fixed?: Record<string, number> } = {},
-): NumericResult {
-  const na = typeof a === "string" ? math.parse(a) : a;
-  const nb = typeof b === "string" ? math.parse(b) : b;
+type NumericOpts = { range?: [number, number]; seed?: number; fixed?: Record<string, number> };
+const numericMemo = new Map<string, NumericResult>();
+
+export function numericEquivalent(a: MathNode | string, b: MathNode | string, opts: NumericOpts = {}): NumericResult {
+  // String inputs are memoised (the result is deterministic: seeded PRNG).
+  if (typeof a === "string" && typeof b === "string") {
+    const key = `${a}\u0000${b}\u0000${JSON.stringify(opts)}`;
+    const hit = numericMemo.get(key);
+    if (hit) return hit;
+    const r = numericEquivalentUncached(a, b, opts);
+    if (numericMemo.size >= 4000) numericMemo.delete(numericMemo.keys().next().value as string);
+    numericMemo.set(key, r);
+    return r;
+  }
+  return numericEquivalentUncached(a, b, opts);
+}
+
+function numericEquivalentUncached(a: MathNode | string, b: MathNode | string, opts: NumericOpts): NumericResult {
+  assertTime();
+  const na = typeof a === "string" ? parse(a) : a;
+  const nb = typeof b === "string" ? parse(b) : b;
   const vars = [...new Set([...freeSymbols(na), ...freeSymbols(nb)])].filter((v) => !(opts.fixed && v in opts.fixed));
   const ca = na.compile();
   const cb = nb.compile();
@@ -66,6 +81,7 @@ export function numericEquivalent(
 
   let good = 0;
   for (let t = 0; t < MAX_TRIES && good < REQUIRED_POINTS; t++) {
+    assertTime();
     const scope: Record<string, number> = { ...opts.fixed };
     for (const v of vars) scope[v] = lo + (hi - lo) * rand();
     let va: number | null;
@@ -88,9 +104,12 @@ export function numericEquivalent(
     : { verdict: "inconclusive", detail: "could not find enough valid points to test" };
 }
 
+const simplifyMemo = memoString((s) => math.simplify(s));
+
 export function symbolicDifference(a: string, b: string): NumericResult {
+  assertTime();
   try {
-    const diff = math.simplify(`(${a}) - (${b})`);
+    const diff = simplifyMemo(`(${a}) - (${b})`);
     const str = diff.toString();
     if (str === "0") return { verdict: "pass", detail: "simplifies to 0" };
     if ((diff as { isConstantNode?: boolean }).isConstantNode) {

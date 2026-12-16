@@ -5,7 +5,7 @@
  * checkers and repair loop as full lessons before it plays.
  */
 import type { Level } from "@/lib/schema/lesson";
-import { JSON_ONLY, LEVEL_GUIDE, MATH_CHECK_RULES } from "./shared";
+import { JSON_ONLY, LEVEL_GUIDE_ALL, MATH_CHECK_RULES } from "./shared";
 
 export const MINI_SCENE_SYSTEM = `
 You create ONE short animated scene (8–20 seconds) that re-explains a single step of a maths/physics
@@ -27,6 +27,8 @@ onScreen shapes:
 
 ${MATH_CHECK_RULES}
 
+${LEVEL_GUIDE_ALL}
+
 Return: {"id": "mini", "template": str, "narration": str, "onScreen": {...}, "math": [...], "durationHintSec": num}
 ${JSON_ONLY}
 `.trim();
@@ -39,7 +41,7 @@ export function miniScenePrompt(args: {
   units?: Record<string, string>;
 }): string {
   return [
-    `Level: ${args.level} — ${LEVEL_GUIDE[args.level]}`,
+    `Level: ${args.level}`,
     `Lesson summary:\n${args.lessonSummary}`,
     `Step to re-explain:\n${args.sceneContext}`,
     args.units ? `Units of symbols: ${JSON.stringify(args.units)}` : "",
