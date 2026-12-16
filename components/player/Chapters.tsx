@@ -35,7 +35,9 @@ export function Chapters({
                   style={{ transform: `scaleX(${filled})` }}
                 />
               </span>
-              <span className={`mt-1 hidden truncate sm:block ${i === index ? "font-bold" : ""}`}>{name}</span>
+              <span className={`mt-1 hidden truncate sm:block ${i === index ? "font-bold" : ""}`}>
+                {name}
+              </span>
             </button>
           </li>
         );

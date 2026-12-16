@@ -31,7 +31,10 @@ export function ExampleScene({ scene, progress }: TemplateProps<"example">) {
       </dl>
       <MathList scene={scene} show={shown >= 3} />
       {answer && (
-        <Reveal show={shown >= total} className="rounded-lg border-2 border-chalk-green px-[1em] py-[0.4em] text-[1.25em] text-chalk-green">
+        <Reveal
+          show={shown >= total}
+          className="rounded-lg border-2 border-chalk-green px-[1em] py-[0.4em] text-[1.25em] text-chalk-green"
+        >
           <RichText text={answer} />
         </Reveal>
       )}

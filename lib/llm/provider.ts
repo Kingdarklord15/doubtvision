@@ -9,7 +9,10 @@ import { isBusyError } from "./busy";
 import type { LlmClient, LlmRequest, LlmRole } from "./types";
 
 /** Loads only the SDK of the provider in use, so the server starts faster. */
-async function makeModel(provider: Exclude<ProviderName, "demo">, modelId: string): Promise<LanguageModel> {
+async function makeModel(
+  provider: Exclude<ProviderName, "demo">,
+  modelId: string,
+): Promise<LanguageModel> {
   switch (provider) {
     case "openai": {
       const { createOpenAI } = await import("@ai-sdk/openai");
@@ -21,7 +24,9 @@ async function makeModel(provider: Exclude<ProviderName, "demo">, modelId: strin
     }
     case "google": {
       const { createGoogleGenerativeAI } = await import("@ai-sdk/google");
-      return createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY })(modelId);
+      return createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY })(
+        modelId,
+      );
     }
   }
 }
@@ -52,16 +57,33 @@ export function createProviderClient(provider: Exclude<ProviderName, "demo">): L
       // Gemini "thinks" before answering by default, which made lessons very slow.
       // Low thinking keeps answers fast; override with GOOGLE_THINKING_LEVEL.
       ...(provider === "google"
-        ? { providerOptions: { google: { thinkingConfig: { thinkingLevel: (process.env.GOOGLE_THINKING_LEVEL || "low") as "low" } } } }
+        ? {
+            providerOptions: {
+              google: {
+                thinkingConfig: {
+                  thinkingLevel: (process.env.GOOGLE_THINKING_LEVEL || "low") as "low",
+                },
+              },
+            },
+          }
         : {}),
       ...(req.messages ? { messages: req.messages } : { prompt: req.prompt ?? "" }),
     };
   }
 
-  async function generateFrom(modelId: string, req: LlmRequest, canSwitch: boolean): Promise<string> {
+  async function generateFrom(
+    modelId: string,
+    req: LlmRequest,
+    canSwitch: boolean,
+  ): Promise<string> {
     const limit = req.task === "clarify" ? cfg.timeoutMs.clarify : cfg.timeoutMs.answer;
-    const options = (await callOptions(req, modelId, canSwitch)) as Parameters<typeof generateText>[0];
-    const { text } = await generateText({ ...options, timeout: { totalMs: req.task === "lesson" ? limit * 2 : limit } });
+    const options = (await callOptions(req, modelId, canSwitch)) as Parameters<
+      typeof generateText
+    >[0];
+    const { text } = await generateText({
+      ...options,
+      timeout: { totalMs: req.task === "lesson" ? limit * 2 : limit },
+    });
     return text;
   }
 
@@ -69,8 +91,14 @@ export function createProviderClient(provider: Exclude<ProviderName, "demo">): L
    * Streams from one model, and cancels it when nothing arrives for a while. (The SDK's own
    * stream timeout does not notice a connection that opens and then stays silent.)
    */
-  async function* streamFrom(modelId: string, req: LlmRequest, canSwitch: boolean): AsyncGenerator<string> {
-    const options = (await callOptions(req, modelId, canSwitch)) as Parameters<typeof streamText>[0];
+  async function* streamFrom(
+    modelId: string,
+    req: LlmRequest,
+    canSwitch: boolean,
+  ): AsyncGenerator<string> {
+    const options = (await callOptions(req, modelId, canSwitch)) as Parameters<
+      typeof streamText
+    >[0];
     const silence = new AbortController();
     const startTimer = () => setTimeout(() => silence.abort(), cfg.timeoutMs.silence);
     let timer = startTimer();

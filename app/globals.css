@@ -24,6 +24,7 @@
 
 @theme inline {
   --font-sans: var(--font-lexend), system-ui, sans-serif;
+  --font-hand: var(--font-kalam), var(--font-lexend), cursive;
 
   --color-paper: #f5f8f6;
   --color-sheet: #fdfefd;
@@ -33,7 +34,8 @@
   --color-pen: #1d4ed8;
 
   --color-board: #17342d;
-  --color-frame: #c9d4ce;
+  --color-frame: #dcae75;
+  --color-frame-dark: #a8733b;
   --color-chalk: #f3f2ea;
   --color-chalk-soft: #b7c8c0;
   --color-chalk-yellow: #ffd75e;
@@ -50,15 +52,85 @@
 body {
   background-color: var(--color-paper);
   background-image:
-    linear-gradient(rgb(20 104 63 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(20 104 63 / 0.06) 1px, transparent 1px);
+    linear-gradient(rgb(20 104 63 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(20 104 63 / 0.06) 1px, transparent 1px);
   background-size: 24px 24px;
   color: var(--color-ink);
   font-family: var(--font-sans);
 }
 
+/* ---------- The board ---------- */
+
 .board {
-  background: var(--color-board);
   color: var(--color-chalk);
+  /* Soft patches where old chalk was wiped off. */
+  background:
+    radial-gradient(60% 45% at 18% 22%, rgb(255 255 255 / 0.06), transparent 70%),
+    radial-gradient(50% 60% at 82% 70%, rgb(255 255 255 / 0.05), transparent 70%),
+    radial-gradient(70% 30% at 55% 95%, rgb(255 255 255 / 0.04), transparent 70%),
+    var(--color-board);
+  box-shadow:
+    inset 0 0 0 2px rgb(0 0 0 / 0.25),
+    inset 0 6px 24px rgb(0 0 0 / 0.35);
+}
+
+/* The wooden frame, with a ledge at the bottom for chalk and buttons. */
+.frame {
+  border: 10px solid var(--color-frame);
+  border-radius: 14px;
+  background: var(--color-frame);
+  box-shadow:
+    0 1px 0 1px var(--color-frame-dark),
+    0 18px 40px -18px rgb(20 35 31 / 0.55);
+}
+
+/* A wooden duster with dark felt underneath. */
+.duster {
+  background: linear-gradient(#7c4f22 72%, #2b3733 72%);
+}
+.duster:active {
+  translate: 0 1px;
+}
+
+/* Chalk grain: a small repeating picture hides specks of the drawing. Only for big shapes and words. */
+.chalk {
+  mask-image: url("/chalk.png");
+  mask-size: 160px;
+}
+
+/* The same grain, but light, so words stay easy to read. */
+.chalk-soft {
+  mask-image: linear-gradient(rgb(0 0 0 / 0.72) 0 0), url("/chalk.png");
+  mask-size: auto, 160px;
+  mask-composite: add;
+}
+
+/* The line shown while a scene is being made: it draws itself, then starts again. */
+.chalk-loop {
+  stroke-dasharray: 1;
+  animation: sketch 1.6s ease-in-out infinite;
+}
+
+/* A line that draws itself once, and a word that appears. Used by ChalkSketch. */
+.sketch {
+  stroke-dasharray: 1;
+  animation: sketch 0.7s ease-in-out both;
+}
+.sketch-word {
+  font-family: var(--font-hand);
+  animation: fade-in 0.3s ease-out both;
+}
+@keyframes sketch {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 @layer base {
@@ -196,6 +268,7 @@ body {
   *::after {
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

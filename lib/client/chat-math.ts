@@ -21,10 +21,22 @@ export function extractChecks(raw: string): MathItem[] {
     const arr = JSON.parse(m[1].trim());
     if (!Array.isArray(arr)) return [];
     return arr
-      .filter((x) => x && typeof x.display === "string" && typeof x.check === "string" && typeof x.type === "string")
-      .filter((x) => ["equality", "derivative", "simplify", "solve", "relation", "reaction"].includes(x.type))
+      .filter(
+        (x) =>
+          x &&
+          typeof x.display === "string" &&
+          typeof x.check === "string" &&
+          typeof x.type === "string",
+      )
+      .filter((x) =>
+        ["equality", "derivative", "simplify", "solve", "relation", "reaction"].includes(x.type),
+      )
       .slice(0, 8)
-      .map((x) => ({ display: x.display.slice(0, 400), check: x.check.slice(0, 400), type: x.type }));
+      .map((x) => ({
+        display: x.display.slice(0, 400),
+        check: x.check.slice(0, 400),
+        type: x.type,
+      }));
   } catch {
     return [];
   }
@@ -52,7 +64,11 @@ export interface ChatMathRow {
 }
 
 /** Pairs every equation in the reply with its check result; unmatched equations stay unverified. */
-export function matchResults(text: string, items: MathItem[], results: StepResult[]): ChatMathRow[] {
+export function matchResults(
+  text: string,
+  items: MathItem[],
+  results: StepResult[],
+): ChatMathRow[] {
   const shown = equationsIn(text);
   return shown.map((display) => {
     const k = items.findIndex((it) => norm(it.display) === norm(display));
@@ -61,7 +77,11 @@ export function matchResults(text: string, items: MathItem[], results: StepResul
       result:
         k >= 0 && results[k]
           ? results[k]
-          : { status: "unverified", details: [], errors: ["No machine-checkable version was provided for this equation."] },
+          : {
+              status: "unverified",
+              details: [],
+              errors: ["No machine-checkable version was provided for this equation."],
+            },
     };
   });
 }

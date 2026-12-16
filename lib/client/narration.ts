@@ -56,7 +56,9 @@ function pickVoice(): SpeechSynthesisVoice | null {
   if (cachedVoice) return cachedVoice;
   const voices = window.speechSynthesis?.getVoices() ?? [];
   if (!voices.length) return null; // not loaded yet
-  cachedVoice = [...voices].sort((a, b) => voiceScore(b) - voiceScore(a)).find((v) => voiceScore(v) >= 0) ?? null;
+  cachedVoice =
+    [...voices].sort((a, b) => voiceScore(b) - voiceScore(a)).find((v) => voiceScore(v) >= 0) ??
+    null;
   return cachedVoice;
 }
 
@@ -75,9 +77,11 @@ const audioCache = new Map<string, Promise<Blob>>();
 function fetchAudio(text: string): Promise<Blob> {
   let p = audioCache.get(text);
   if (!p) {
-    p = fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }).then((r) =>
-      r.ok ? r.blob() : Promise.reject(new Error("tts")),
-    );
+    p = fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("tts"))));
     p.catch(() => audioCache.delete(text));
     audioCache.set(text, p);
     if (audioCache.size > 60) audioCache.delete(audioCache.keys().next().value as string);
@@ -157,7 +161,11 @@ function speakServer(opts: SpeakOptions): SpeakHandle {
 }
 
 export function browserSpeechAvailable() {
-  return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  return (
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window &&
+    typeof SpeechSynthesisUtterance !== "undefined"
+  );
 }
 
 /** Speaks sentences[startAt..] in order. Cancel stops without calling onEnd. */

@@ -4,7 +4,13 @@
  * still pass through validation, checkers and the UI exactly like real output.
  * The UI shows a "Demo mode" banner whenever this provider is active.
  */
-import { DEMO_DERIVATIVES, DEMO_KINEMATICS, DEMO_PRODUCT_RULE, DEMO_REACTION, DEMO_SAMPLE } from "./demo-lessons";
+import {
+  DEMO_DERIVATIVES,
+  DEMO_KINEMATICS,
+  DEMO_PRODUCT_RULE,
+  DEMO_REACTION,
+  DEMO_SAMPLE,
+} from "./demo-lessons";
 import type { LlmClient, LlmRequest } from "./types";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -19,11 +25,19 @@ interface DemoLessonInput {
   level: string;
 }
 interface DemoMiniInput {
-  scene?: { template: string; math?: unknown[]; onScreen?: { heading?: string; keywords?: string[] } };
+  scene?: {
+    template: string;
+    math?: unknown[];
+    onScreen?: { heading?: string; keywords?: string[] };
+  };
 }
 
 function normalise(s: string) {
-  return s.toLowerCase().replace(/[^a-z0-9^=+\-*/ ]+/g, " ").replace(/\s+/g, " ").trim();
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9^=+\-*/ ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function pickLesson(text: string) {
@@ -37,27 +51,33 @@ function pickLesson(text: string) {
 
 function clarify({ doubt, history }: DemoClarifyInput) {
   const d = normalise(doubt);
-  const ambiguous = /^(please )?(explain |what is |what s )?(the )?(derivation|derive|derivations)$/.test(d);
-  const calculusContext = history.some((h) => /derivative|differentiat|calculus|slope|d\/dx/i.test(h));
+  const ambiguous =
+    /^(please )?(explain |what is |what s )?(the )?(derivation|derive|derivations)$/.test(d);
+  const calculusContext = history.some((h) =>
+    /derivative|differentiat|calculus|slope|d\/dx/i.test(h),
+  );
   if (ambiguous && !calculusContext) {
     return {
       status: "ambiguous",
       mostLikely: "Derivatives in calculus",
-      options: ["Derivatives in calculus", "Deriving a maths/physics formula", "Derivation in grammar (word formation)"],
+      options: ["Derivatives in calculus", "Deriving a maths/physics formula"],
       subject: "math",
       canonicalTopic: "derivation",
     };
   }
   // A rough word match is enough for the demo; with an AI key the model decides the subject.
-  const subject = /\b(movie|film|cricket|politics|election|poem|song|history of|prime minister|celebrity)\b/.test(d)
-    ? "other"
-    : /(v ?= ?u|motion|velocity|acceleration|force|newton|momentum|energy|light|sky)/.test(d)
-      ? "physics"
-      : /(react|balance|acid|base|atom|molecul|mole\b|bond|periodic|h2|o2)/.test(d)
-        ? "chemistry"
-        : /(photosynthesis|cell|blood|plant|dna|heart|planet|earth|digest)/.test(d)
-          ? "science"
-          : "math";
+  const subject =
+    /\b(movie|film|cricket|politics|election|poem|song|history of|prime minister|celebrity)\b/.test(
+      d,
+    )
+      ? "other"
+      : /(v ?= ?u|motion|velocity|acceleration|force|newton|momentum|energy|light|sky)/.test(d)
+        ? "physics"
+        : /(react|balance|acid|base|atom|molecul|mole\b|bond|periodic|h2|o2)/.test(d)
+          ? "chemistry"
+          : /(photosynthesis|cell|blood|plant|dna|heart|planet|earth|digest)/.test(d)
+            ? "science"
+            : "math";
   return {
     status: "clear",
     mostLikely: ambiguous ? "Derivatives in calculus" : doubt.trim().slice(0, 110),
@@ -72,7 +92,8 @@ function miniScene({ scene }: DemoMiniInput) {
     return {
       id: "mini",
       template: "equationSteps",
-      narration: "Let's go through that again, slowly. Look at each line on its own. Each line follows from the one before.",
+      narration:
+        "Let's go through that again, slowly. Look at each line on its own. Each line follows from the one before.",
       onScreen: { heading: "One more time, slowly" },
       math: scene.math,
       durationHintSec: 12,
@@ -84,7 +105,9 @@ function miniScene({ scene }: DemoMiniInput) {
     narration: "Here's the same idea again, in fewer words. Focus on the key words on screen.",
     onScreen: {
       heading: scene?.onScreen?.heading ?? "The key idea",
-      keywords: (scene?.onScreen?.keywords ?? ["Read the step again", "Ask a question if stuck"]).slice(0, 4),
+      keywords: (
+        scene?.onScreen?.keywords ?? ["Read the step again", "Ask a question if stuck"]
+      ).slice(0, 4),
     },
     math: [],
     durationHintSec: 9,

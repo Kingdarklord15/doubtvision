@@ -12,7 +12,9 @@ export function sceneSummary(s: VerifiedScene | Lesson["scenes"][number], index?
     .join("\n");
 }
 
-export function lessonSummary(lesson: Pick<Lesson, "title" | "level" | "assumedMeaning" | "scenes" | "practiceQuestion">): string {
+export function lessonSummary(
+  lesson: Pick<Lesson, "title" | "level" | "assumedMeaning" | "scenes" | "practiceQuestion">,
+): string {
   return [
     `Title: ${lesson.title} (level ${lesson.level})`,
     `Meaning: ${lesson.assumedMeaning}`,

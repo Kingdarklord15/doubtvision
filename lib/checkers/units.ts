@@ -13,26 +13,71 @@ type Dim = number[] | "any";
 const DIMLESS = [0, 0, 0, 0, 0, 0];
 
 const BASE: Record<string, number[]> = {
-  m: [0, 1, 0, 0, 0, 0], cm: [0, 1, 0, 0, 0, 0], mm: [0, 1, 0, 0, 0, 0], km: [0, 1, 0, 0, 0, 0],
-  s: [0, 0, 1, 0, 0, 0], min: [0, 0, 1, 0, 0, 0], h: [0, 0, 1, 0, 0, 0], hr: [0, 0, 1, 0, 0, 0],
-  kg: [1, 0, 0, 0, 0, 0], g: [1, 0, 0, 0, 0, 0],
-  N: [1, 1, -2, 0, 0, 0], J: [1, 2, -2, 0, 0, 0], W: [1, 2, -3, 0, 0, 0], Pa: [1, -1, -2, 0, 0, 0],
-  Hz: [0, 0, -1, 0, 0, 0], A: [0, 0, 0, 1, 0, 0], C: [0, 0, 1, 1, 0, 0], V: [1, 2, -3, -1, 0, 0],
-  ohm: [1, 2, -3, -2, 0, 0], K: [0, 0, 0, 0, 1, 0], rad: DIMLESS,
-  mol: [0, 0, 0, 0, 0, 1], L: [0, 3, 0, 0, 0, 0], mL: [0, 3, 0, 0, 0, 0], atm: [1, -1, -2, 0, 0, 0], bar: [1, -1, -2, 0, 0, 0],
-  M: [0, -3, 0, 0, 0, 1], eV: [1, 2, -2, 0, 0, 0], T: [1, 0, -2, -1, 0, 0], F: [-1, -2, 4, 2, 0, 0], Wb: [1, 2, -2, -1, 0, 0],
+  m: [0, 1, 0, 0, 0, 0],
+  cm: [0, 1, 0, 0, 0, 0],
+  mm: [0, 1, 0, 0, 0, 0],
+  km: [0, 1, 0, 0, 0, 0],
+  s: [0, 0, 1, 0, 0, 0],
+  min: [0, 0, 1, 0, 0, 0],
+  h: [0, 0, 1, 0, 0, 0],
+  hr: [0, 0, 1, 0, 0, 0],
+  kg: [1, 0, 0, 0, 0, 0],
+  g: [1, 0, 0, 0, 0, 0],
+  N: [1, 1, -2, 0, 0, 0],
+  J: [1, 2, -2, 0, 0, 0],
+  W: [1, 2, -3, 0, 0, 0],
+  Pa: [1, -1, -2, 0, 0, 0],
+  Hz: [0, 0, -1, 0, 0, 0],
+  A: [0, 0, 0, 1, 0, 0],
+  C: [0, 0, 1, 1, 0, 0],
+  V: [1, 2, -3, -1, 0, 0],
+  ohm: [1, 2, -3, -2, 0, 0],
+  K: [0, 0, 0, 0, 1, 0],
+  rad: DIMLESS,
+  mol: [0, 0, 0, 0, 0, 1],
+  L: [0, 3, 0, 0, 0, 0],
+  mL: [0, 3, 0, 0, 0, 0],
+  atm: [1, -1, -2, 0, 0, 0],
+  bar: [1, -1, -2, 0, 0, 0],
+  M: [0, -3, 0, 0, 0, 1],
+  eV: [1, 2, -2, 0, 0, 0],
+  T: [1, 0, -2, -1, 0, 0],
+  F: [-1, -2, 4, 2, 0, 0],
+  Wb: [1, 2, -2, -1, 0, 0],
 };
 
 /** Default units for common physics symbols (used in physics lessons that don't say). */
 export const DEFAULT_SYMBOL_UNITS: Record<string, string> = {
-  s: "m", x: "m", d: "m", h: "m", r: "m", l: "m", L: "m", y: "m",
-  u: "m/s", v: "m/s", v0: "m/s",
-  a: "m/s^2", g: "m/s^2",
-  t: "s", T: "s",
-  m: "kg", M: "kg",
-  F: "N", p: "kg*m/s", E: "J", K: "J", U: "J",
-  k: "N/m", omega: "1/s", f: "Hz", theta: "1", rho: "kg/m^3",
-  q: "C", Q: "C", I: "A",
+  s: "m",
+  x: "m",
+  d: "m",
+  h: "m",
+  r: "m",
+  l: "m",
+  L: "m",
+  y: "m",
+  u: "m/s",
+  v: "m/s",
+  v0: "m/s",
+  a: "m/s^2",
+  g: "m/s^2",
+  t: "s",
+  T: "s",
+  m: "kg",
+  M: "kg",
+  F: "N",
+  p: "kg*m/s",
+  E: "J",
+  K: "J",
+  U: "J",
+  k: "N/m",
+  omega: "1/s",
+  f: "Hz",
+  theta: "1",
+  rho: "kg/m^3",
+  q: "C",
+  Q: "C",
+  I: "A",
 };
 
 class UnitsError extends Error {}
@@ -45,7 +90,9 @@ function eq(a: Dim, b: Dim) {
 const DIM_NAMES = ["kg", "m", "s", "A", "K", "mol"];
 export function dimToString(d: Dim): string {
   if (d === "any") return "(number)";
-  const parts = d.map((p, i) => (p === 0 ? "" : p === 1 ? DIM_NAMES[i] : `${DIM_NAMES[i]}^${p}`)).filter(Boolean);
+  const parts = d
+    .map((p, i) => (p === 0 ? "" : p === 1 ? DIM_NAMES[i] : `${DIM_NAMES[i]}^${p}`))
+    .filter(Boolean);
   return parts.length ? parts.join("·") : "dimensionless";
 }
 
@@ -66,7 +113,10 @@ function dimsOf(node: MathNode, sym: (name: string) => Dim, numbersDimless = fal
     switch (op) {
       case "+":
       case "-":
-        if (!eq(a, b)) throw new UnitsError(`units mismatch: cannot add or subtract ${dimToString(a)} and ${dimToString(b)}`);
+        if (!eq(a, b))
+          throw new UnitsError(
+            `units mismatch: cannot add or subtract ${dimToString(a)} and ${dimToString(b)}`,
+          );
         return a === "any" ? b : a;
       case "*":
         if (a === "any" || b === "any") return "any";
@@ -79,7 +129,8 @@ function dimsOf(node: MathNode, sym: (name: string) => Dim, numbersDimless = fal
         try {
           p = Number(args[1].compile().evaluate({}));
         } catch {
-          if (a !== "any" && !eq(a, DIMLESS)) throw new UnitsError(`power of a quantity with units must be a number`);
+          if (a !== "any" && !eq(a, DIMLESS))
+            throw new UnitsError(`power of a quantity with units must be a number`);
           return a;
         }
         return a === "any" ? "any" : a.map((x) => x * p);
@@ -93,7 +144,8 @@ function dimsOf(node: MathNode, sym: (name: string) => Dim, numbersDimless = fal
     if (fname === "sqrt") return args[0] === "any" ? "any" : args[0].map((x) => x / 2);
     if (fname === "abs") return args[0];
     for (const a of args) {
-      if (!eq(a, DIMLESS)) throw new UnitsError(`${fname}() needs a dimensionless argument, got ${dimToString(a)}`);
+      if (!eq(a, DIMLESS))
+        throw new UnitsError(`${fname}() needs a dimensionless argument, got ${dimToString(a)}`);
     }
     return DIMLESS;
   }
@@ -102,12 +154,21 @@ function dimsOf(node: MathNode, sym: (name: string) => Dim, numbersDimless = fal
 
 /** Parses a unit string like "m/s^2", "kg*m/s", "N/m", "1". */
 export function parseUnit(unit: string): number[] {
-  const u = unit.trim().replace(/²/g, "^2").replace(/³/g, "^3").replace(/·/g, "*").replace(/Ω/g, "ohm");
+  const u = unit
+    .trim()
+    .replace(/²/g, "^2")
+    .replace(/³/g, "^3")
+    .replace(/·/g, "*")
+    .replace(/Ω/g, "ohm");
   if (u === "" || u === "1" || u === "-") return DIMLESS;
-  const d = dimsOf(math.parse(u), (name) => {
-    if (!(name in BASE)) throw new UnitsError(`__unknown__${name}`);
-    return BASE[name];
-  }, true);
+  const d = dimsOf(
+    math.parse(u),
+    (name) => {
+      if (!(name in BASE)) throw new UnitsError(`__unknown__${name}`);
+      return BASE[name];
+    },
+    true,
+  );
   return d === "any" ? DIMLESS : d;
 }
 
@@ -140,7 +201,10 @@ export function checkUnits(check: string, units: Record<string, string> = {}): U
       const dr = dimsOf(rhs, sym);
       if (dl === "any" && dr === "any") continue; // purely numeric line
       if (!eq(dl, dr)) {
-        return { verdict: "fail", detail: `units mismatch in "${e}": left is ${dimToString(dl)}, right is ${dimToString(dr)}` };
+        return {
+          verdict: "fail",
+          detail: `units mismatch in "${e}": left is ${dimToString(dl)}, right is ${dimToString(dr)}`,
+        };
       }
       checked.push(dl === "any" ? dimToString(dr) : dimToString(dl));
     } catch (err) {

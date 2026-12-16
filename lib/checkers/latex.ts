@@ -9,23 +9,66 @@
 import { FUNCTIONS, math } from "./mathjs";
 
 const GREEK = [
-  "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "vartheta", "iota", "kappa",
-  "lambda", "mu", "nu", "xi", "rho", "sigma", "tau", "upsilon", "phi", "varphi", "chi", "psi", "omega",
-  "Gamma", "Delta", "Theta", "Lambda", "Xi", "Sigma", "Phi", "Psi", "Omega",
+  "alpha",
+  "beta",
+  "gamma",
+  "delta",
+  "epsilon",
+  "varepsilon",
+  "zeta",
+  "eta",
+  "theta",
+  "vartheta",
+  "iota",
+  "kappa",
+  "lambda",
+  "mu",
+  "nu",
+  "xi",
+  "rho",
+  "sigma",
+  "tau",
+  "upsilon",
+  "phi",
+  "varphi",
+  "chi",
+  "psi",
+  "omega",
+  "Gamma",
+  "Delta",
+  "Theta",
+  "Lambda",
+  "Xi",
+  "Sigma",
+  "Phi",
+  "Psi",
+  "Omega",
 ];
 const GREEK_SET = new Set([...GREEK, "pi"]);
 
 const FN_MAP: Record<string, string> = {
-  sin: "sin", cos: "cos", tan: "tan", sec: "sec", csc: "csc", cot: "cot",
-  arcsin: "asin", arccos: "acos", arctan: "atan", sinh: "sinh", cosh: "cosh", tanh: "tanh",
-  ln: "log", log: "log10", exp: "exp",
+  sin: "sin",
+  cos: "cos",
+  tan: "tan",
+  sec: "sec",
+  csc: "csc",
+  cot: "cot",
+  arcsin: "asin",
+  arccos: "acos",
+  arctan: "atan",
+  sinh: "sinh",
+  cosh: "cosh",
+  tanh: "tanh",
+  ln: "log",
+  log: "log10",
+  exp: "exp",
 };
 
 type Tok = { t: "cmd"; v: string } | { t: "ch"; v: string };
 
 function tokenize(s: string): Tok[] {
   const out: Tok[] = [];
-  for (let i = 0; i < s.length; ) {
+  for (let i = 0; i < s.length;) {
     const c = s[i];
     if (c === "\\") {
       const m = s.slice(i + 1).match(/^([A-Za-z]+|.)/);
@@ -192,8 +235,18 @@ class Converter {
     if (GREEK_SET.has(c)) return ` ${c} `;
     if (c === "cdot" || c === "times") return "*";
     if (c === "div") return "/";
-    if (c === "left" || c === "right" || c === "displaystyle" || c === "big" || c === "Big") return "";
-    if (c === "," || c === ";" || c === "!" || c === ":" || c === " " || c === "quad" || c === "qquad") return " ";
+    if (c === "left" || c === "right" || c === "displaystyle" || c === "big" || c === "Big")
+      return "";
+    if (
+      c === "," ||
+      c === ";" ||
+      c === "!" ||
+      c === ":" ||
+      c === " " ||
+      c === "quad" ||
+      c === "qquad"
+    )
+      return " ";
     if (c === "{") return "(";
     if (c === "}") return ")";
     throw new Error(`Unsupported LaTeX command \\${c}`);
@@ -206,7 +259,13 @@ function finalize(expr: string, known: Set<string>): string {
   const expanded: string[] = [];
   for (const tk of tokens) {
     if (/^[A-Za-z]/.test(tk)) {
-      if (FUNCTIONS.has(tk) || GREEK_SET.has(tk) || known.has(tk) || tk.length === 1 || /^[A-Za-z][0-9]+$/.test(tk)) {
+      if (
+        FUNCTIONS.has(tk) ||
+        GREEK_SET.has(tk) ||
+        known.has(tk) ||
+        tk.length === 1 ||
+        /^[A-Za-z][0-9]+$/.test(tk)
+      ) {
         expanded.push(tk);
       } else {
         // e.g. "at" → a, t   (but keep "v0"-style names handled above)
@@ -246,7 +305,9 @@ export function latexToMath(latex: string, known: Set<string> = new Set()): stri
     .replace(/²/g, "^{2}")
     .replace(/³/g, "^{3}");
   // Subscripts: v_0 → v0, v_{max} → vmax, x_{1} → x1
-  s = s.replace(/([A-Za-z])_\{([A-Za-z0-9]+)\}/g, "$1$2").replace(/([A-Za-z])_([A-Za-z0-9])/g, "$1$2");
+  s = s
+    .replace(/([A-Za-z])_\{([A-Za-z0-9]+)\}/g, "$1$2")
+    .replace(/([A-Za-z])_([A-Za-z0-9])/g, "$1$2");
   const conv = new Converter(tokenize(s));
   const raw = conv.sequence();
   const result = finalize(raw, known);

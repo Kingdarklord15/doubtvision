@@ -27,7 +27,9 @@ function useSize() {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
-    const watcher = new ResizeObserver(([box]) => setSize({ width: box.contentRect.width, height: box.contentRect.height }));
+    const watcher = new ResizeObserver(([box]) =>
+      setSize({ width: box.contentRect.width, height: box.contentRect.height }),
+    );
     if (ref.current) watcher.observe(ref.current);
     return () => watcher.disconnect();
   }, []);
@@ -40,7 +42,8 @@ function gridLines(from: number, to: number, wanted: number): number[] {
   const power = 10 ** Math.floor(Math.log10(rough));
   const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough) ?? rough;
   const lines: number[] = [];
-  for (let v = Math.ceil(from / step) * step; v <= to + step / 1000; v += step) lines.push(Number(v.toPrecision(10)));
+  for (let v = Math.ceil(from / step) * step; v <= to + step / 1000; v += step)
+    lines.push(Number(v.toPrecision(10)));
   return lines;
 }
 
@@ -91,6 +94,13 @@ export function GraphScene({ scene }: TemplateProps<"graph">) {
   // Axes stay on the board even when 0 is out of range.
   const axisX = Math.max(0, Math.min(width, px(0)));
   const axisY = Math.max(0, Math.min(height, py(0)));
+  const yAt = (x: number) => curve?.[Math.round(((x - x0) / (x1 - x0)) * last)] ?? null;
+  /** Is this number on the y axis hidden behind a marked point? */
+  const isCovered = (y: number) =>
+    points.some((p) => {
+      const pointY = yAt(p.x);
+      return pointY !== null && Math.abs(px(p.x) - axisX) < 30 && Math.abs(py(pointY) - py(y)) < 14;
+    });
   const hoverY = hover !== null ? curve?.[hover] : null;
 
   return (
@@ -109,10 +119,23 @@ export function GraphScene({ scene }: TemplateProps<"graph">) {
       >
         {curve && width > 0 ? (
           <>
-            <svg width={width} height={height} className="absolute inset-0 text-chalk-soft" role="img" aria-label={`Graph of ${label}`}>
+            <svg
+              width={width}
+              height={height}
+              className="absolute inset-0 text-chalk-soft"
+              role="img"
+              aria-label={`Graph of ${label}`}
+            >
               {gridLines(x0, x1, Math.min(10, width / 80)).map((x) => (
                 <g key={x}>
-                  <line x1={px(x)} x2={px(x)} y1={0} y2={height} stroke="currentColor" opacity={0.18} />
+                  <line
+                    x1={px(x)}
+                    x2={px(x)}
+                    y1={0}
+                    y2={height}
+                    stroke="currentColor"
+                    opacity={0.18}
+                  />
                   {x !== 0 && px(x) > 10 && px(x) < width - 10 && (
                     <text
                       x={px(x)}
@@ -129,8 +152,15 @@ export function GraphScene({ scene }: TemplateProps<"graph">) {
               ))}
               {gridLines(y0, y1, Math.min(8, height / 50)).map((y) => (
                 <g key={y}>
-                  <line y1={py(y)} y2={py(y)} x1={0} x2={width} stroke="currentColor" opacity={0.18} />
-                  {y !== 0 && py(y) > 10 && py(y) < height - 6 && (
+                  <line
+                    y1={py(y)}
+                    y2={py(y)}
+                    x1={0}
+                    x2={width}
+                    stroke="currentColor"
+                    opacity={0.18}
+                  />
+                  {y !== 0 && py(y) > 10 && py(y) < height - 6 && !isCovered(y) && (
                     <text
                       x={axisX < 40 ? axisX + 6 : axisX - 6}
                       y={py(y)}
@@ -144,18 +174,35 @@ export function GraphScene({ scene }: TemplateProps<"graph">) {
                   )}
                 </g>
               ))}
-              <path d={`M0 ${axisY}H${width}M${axisX} 0V${height}`} stroke="currentColor" strokeWidth={1.5} />
+              <path
+                d={`M0 ${axisY}H${width}M${axisX} 0V${height}`}
+                stroke="currentColor"
+                strokeWidth={1.5}
+              />
             </svg>
-            <svg width={width} height={height} className="wipe absolute inset-0" aria-hidden>
-              <path d={path} fill="none" stroke="var(--color-chalk-blue)" strokeWidth={3.5} strokeLinejoin="round" strokeLinecap="round" />
+            <svg
+              width={width}
+              height={height}
+              className="chalk-soft wipe absolute inset-0"
+              aria-hidden
+            >
+              <path
+                d={path}
+                fill="none"
+                stroke="var(--color-chalk-blue)"
+                strokeWidth={3.5}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
             </svg>
             <svg width={width} height={height} className="after-wipe absolute inset-0" aria-hidden>
               {points.map((p, i) => {
-                const y = curve[Math.round(((p.x - x0) / (x1 - x0)) * last)];
-                if (y === null || y === undefined) return null;
+                const y = yAt(p.x);
+                if (y === null) return null;
                 // Put the label on the side the curve is not heading to, so they never overlap.
                 const at = Math.round(((p.x - x0) / (x1 - x0)) * last);
-                const rising = (curve[Math.min(last, at + 3)] ?? y) > (curve[Math.max(0, at - 3)] ?? y);
+                const rising =
+                  (curve[Math.min(last, at + 3)] ?? y) > (curve[Math.max(0, at - 3)] ?? y);
                 const onLeft = px(p.x) > width * 0.7;
                 return (
                   <g key={i} fill="var(--color-chalk-yellow)">
@@ -184,7 +231,9 @@ export function GraphScene({ scene }: TemplateProps<"graph">) {
             )}
           </>
         ) : (
-          <p className="absolute inset-0 grid place-items-center text-chalk-soft">Drawing the graph…</p>
+          <p className="absolute inset-0 grid place-items-center text-chalk-soft">
+            Drawing the graph…
+          </p>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3 text-[1.15em] text-chalk-blue">

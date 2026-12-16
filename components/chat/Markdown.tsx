@@ -9,7 +9,8 @@ const PLUGINS = [remarkMath];
 const COMPONENTS: Components = {
   code({ className = "", children }) {
     const display = className.includes("math-display");
-    if (!display && !className.includes("math-inline")) return <code className="rounded bg-ink/10 px-1">{children}</code>;
+    if (!display && !className.includes("math-inline"))
+      return <code className="rounded bg-ink/10 px-1">{children}</code>;
     return <Tex math={String(children)} display={display} />;
   },
   pre: ({ children }) => <div className="overflow-x-auto">{children}</div>,

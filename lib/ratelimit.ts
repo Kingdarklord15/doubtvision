@@ -12,7 +12,11 @@ export function clientIp(req: Request): string {
   return (fwd?.split(",")[0] ?? req.headers.get("x-real-ip") ?? "local").trim();
 }
 
-export function rateLimit(req: Request, bucket: string, limitPerHour: number): { ok: true } | { ok: false; retryAfterSec: number } {
+export function rateLimit(
+  req: Request,
+  bucket: string,
+  limitPerHour: number,
+): { ok: true } | { ok: false; retryAfterSec: number } {
   const key = `${bucket}:${clientIp(req)}`;
   const now = Date.now();
   const windowMs = 60 * 60 * 1000;

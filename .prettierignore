@@ -1,0 +1,5 @@
+.next
+package-lock.json
+AGENTS.md
+next-env.d.ts
+supabase

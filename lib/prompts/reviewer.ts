@@ -31,7 +31,11 @@ Keep each "problem" specific and actionable (≤ 40 words), saying what is wrong
 ${JSON_ONLY}
 `.trim();
 
-export function reviewerPrompt(args: { level: Level; meaning: string; lessonJson: string }): string {
+export function reviewerPrompt(args: {
+  level: Level;
+  meaning: string;
+  lessonJson: string;
+}): string {
   return [
     `Level: ${args.level} — ${LEVEL_GUIDE[args.level]}`,
     `Topic being explained: ${args.meaning}`,

@@ -39,14 +39,18 @@ export async function POST(req: Request) {
 
   const store = getStore();
   const lesson = body.lessonId ? await store.getLesson(body.lessonId).catch(() => null) : null;
-  const summary = lesson ? lessonSummary(lesson) : (body.lessonSummary ?? "(lesson details unavailable)");
+  const summary = lesson
+    ? lessonSummary(lesson)
+    : (body.lessonSummary ?? "(lesson details unavailable)");
   const scene =
     lesson && body.sceneIndex !== undefined && lesson.scenes[body.sceneIndex]
       ? sceneSummary(lesson.scenes[body.sceneIndex], body.sceneIndex)
       : body.sceneText;
 
   // Keep only the last ~10 messages to save cost; the last one must be the student's.
-  const history = body.messages.slice(-MAX_HISTORY).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
+  const history = body.messages
+    .slice(-MAX_HISTORY)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
   while (history.length && history[0].role !== "user") history.shift();
   if (!history.length) return Response.json({ error: "No question" }, { status: 400 });
 
@@ -72,15 +76,27 @@ export async function POST(req: Request) {
         }
       } catch (e) {
         console.error("[chat]", (e as Error).message);
-        controller.enqueue(encoder.encode("\n\n_Sorry — I couldn't finish that answer. Please try again._"));
+        controller.enqueue(
+          encoder.encode("\n\n_Sorry — I couldn't finish that answer. Please try again._"),
+        );
       } finally {
         controller.close();
         if (body.lessonId) {
           const last = history[history.length - 1];
           store
             .saveChat([
-              { lessonId: body.lessonId, sessionId: body.sessionId, role: "user", content: last.content },
-              { lessonId: body.lessonId, sessionId: body.sessionId, role: "assistant", content: full },
+              {
+                lessonId: body.lessonId,
+                sessionId: body.sessionId,
+                role: "user",
+                content: last.content,
+              },
+              {
+                lessonId: body.lessonId,
+                sessionId: body.sessionId,
+                role: "assistant",
+                content: full,
+              },
             ])
             .catch((e) => console.error("saveChat failed", e));
         }
@@ -88,5 +104,7 @@ export async function POST(req: Request) {
     },
   });
 
-  return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  return new Response(stream, {
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+  });
 }

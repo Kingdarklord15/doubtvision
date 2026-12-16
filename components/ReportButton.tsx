@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
 
 /** "Report a mistake": saved with the lesson ID (and scene or message ID). */
@@ -19,7 +20,9 @@ export function ReportButton({
     <>
       <button type="button" onClick={() => setOpen(true)} className={className}>
         <Icon name="flag" className="h-4 w-4" />
-        <span className={about.kind === "scene" ? "sr-only sm:not-sr-only" : ""}>Report a mistake</span>
+        <span className={about.kind === "scene" ? "sr-only sm:not-sr-only" : ""}>
+          Report a mistake
+        </span>
       </button>
       {open && <ReportDialog about={about} onClose={() => setOpen(false)} />}
     </>
@@ -72,17 +75,12 @@ function ReportDialog({ about, onClose }: { about: object; onClose(): void }) {
           {state === "error" && "The report didn't send. Check your connection and try again."}
           {state === "sent" && "Report sent. Thank you."}
         </p>
-        <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 hover:bg-ink/5">
+        <Button look="plain" onClick={onClose}>
           Cancel
-        </button>
-        <button
-          type="button"
-          onClick={send}
-          disabled={state === "sending" || state === "sent"}
-          className="rounded-lg bg-pen px-4 py-2 font-semibold text-white hover:bg-pen/90 disabled:opacity-60"
-        >
+        </Button>
+        <Button onClick={send} disabled={state === "sending" || state === "sent"}>
           {state === "sending" ? "Sending…" : "Send report"}
-        </button>
+        </Button>
       </div>
     </dialog>
   );

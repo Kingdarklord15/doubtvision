@@ -33,7 +33,14 @@ export type TemplateName = z.infer<typeof TemplateSchema>;
  *   symbolically, so it is only units-checked and is never labelled "verified".
  * - reaction: a chemical equation ("2 H2 + O2 -> 2 H2O"). We count atoms and charge on both sides.
  */
-export const MathTypeSchema = z.enum(["equality", "derivative", "simplify", "solve", "relation", "reaction"]);
+export const MathTypeSchema = z.enum([
+  "equality",
+  "derivative",
+  "simplify",
+  "solve",
+  "relation",
+  "reaction",
+]);
 export type MathType = z.infer<typeof MathTypeSchema>;
 
 export const MathItemSchema = z.object({
@@ -52,11 +59,42 @@ const Color = z.enum(["accent", "teal", "white", "muted", "rose"]).optional();
 const Label = z.string().max(40).optional();
 function DiagramElementSchema() {
   return z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("circle"), x: X, y: Y, r: z.number().min(0.5).max(30), label: Label, color: Color, filled: z.boolean().optional() }),
-    z.object({ kind: z.literal("rect"), x: X, y: Y, w: z.number().min(1).max(100), h: z.number().min(1).max(60), label: Label, color: Color }),
+    z.object({
+      kind: z.literal("circle"),
+      x: X,
+      y: Y,
+      r: z.number().min(0.5).max(30),
+      label: Label,
+      color: Color,
+      filled: z.boolean().optional(),
+    }),
+    z.object({
+      kind: z.literal("rect"),
+      x: X,
+      y: Y,
+      w: z.number().min(1).max(100),
+      h: z.number().min(1).max(60),
+      label: Label,
+      color: Color,
+    }),
     z.object({ kind: z.literal("arrow"), from: Pt, to: Pt, label: Label, color: Color }),
-    z.object({ kind: z.literal("line"), from: Pt, to: Pt, label: Label, color: Color, dashed: z.boolean().optional() }),
-    z.object({ kind: z.literal("arc"), x: X, y: Y, r: z.number().min(1).max(40), label: Label, color: Color, dashed: z.boolean().optional() }),
+    z.object({
+      kind: z.literal("line"),
+      from: Pt,
+      to: Pt,
+      label: Label,
+      color: Color,
+      dashed: z.boolean().optional(),
+    }),
+    z.object({
+      kind: z.literal("arc"),
+      x: X,
+      y: Y,
+      r: z.number().min(1).max(40),
+      label: Label,
+      color: Color,
+      dashed: z.boolean().optional(),
+    }),
     z.object({ kind: z.literal("text"), x: X, y: Y, text: z.string().max(60), color: Color }),
   ]);
 }
@@ -85,12 +123,18 @@ export const OnScreenSchemas = {
     label: z.string().max(200),
     xRange: z.tuple([z.number(), z.number()]),
     yRange: z.tuple([z.number(), z.number()]).optional(),
-    points: z.array(z.object({ x: z.number(), label: z.string().max(30).optional() })).max(3).optional(),
+    points: z
+      .array(z.object({ x: z.number(), label: z.string().max(30).optional() }))
+      .max(3)
+      .optional(),
   }),
   comparison: z.object({
     heading: short,
     left: z.object({ title: z.string().max(40), items: z.array(z.string().max(60)).min(1).max(4) }),
-    right: z.object({ title: z.string().max(40), items: z.array(z.string().max(60)).min(1).max(4) }),
+    right: z.object({
+      title: z.string().max(40),
+      items: z.array(z.string().max(60)).min(1).max(4),
+    }),
   }),
   example: z.object({
     heading: short,
@@ -123,11 +167,23 @@ const sceneBase = {
 export const SceneSchema = z.discriminatedUnion("template", [
   z.object({ ...sceneBase, template: z.literal("title"), onScreen: OnScreenSchemas.title }),
   z.object({ ...sceneBase, template: z.literal("concept"), onScreen: OnScreenSchemas.concept }),
-  z.object({ ...sceneBase, template: z.literal("equationSteps"), onScreen: OnScreenSchemas.equationSteps }),
+  z.object({
+    ...sceneBase,
+    template: z.literal("equationSteps"),
+    onScreen: OnScreenSchemas.equationSteps,
+  }),
   z.object({ ...sceneBase, template: z.literal("graph"), onScreen: OnScreenSchemas.graph }),
-  z.object({ ...sceneBase, template: z.literal("comparison"), onScreen: OnScreenSchemas.comparison }),
+  z.object({
+    ...sceneBase,
+    template: z.literal("comparison"),
+    onScreen: OnScreenSchemas.comparison,
+  }),
   z.object({ ...sceneBase, template: z.literal("example"), onScreen: OnScreenSchemas.example }),
-  z.object({ ...sceneBase, template: z.literal("commonMistake"), onScreen: OnScreenSchemas.commonMistake }),
+  z.object({
+    ...sceneBase,
+    template: z.literal("commonMistake"),
+    onScreen: OnScreenSchemas.commonMistake,
+  }),
   z.object({ ...sceneBase, template: z.literal("recap"), onScreen: OnScreenSchemas.recap }),
   z.object({ ...sceneBase, template: z.literal("diagram"), onScreen: OnScreenSchemas.diagram }),
 ]);
@@ -142,7 +198,10 @@ export const LessonHeaderSchema = z.object({
   units: z.record(z.string(), z.string().max(30)).optional(),
   visualLimitations: z.string().max(200).optional(),
 });
-export const PracticeSchema = z.object({ question: z.string().min(1).max(400), answer: z.string().min(1).max(400) });
+export const PracticeSchema = z.object({
+  question: z.string().min(1).max(400),
+  answer: z.string().min(1).max(400),
+});
 
 export const LessonDraftSchema = z
   .object({
@@ -155,20 +214,32 @@ export const LessonDraftSchema = z
     /** Set when the topic needs visuals our templates can't draw. */
     visualLimitations: z.string().max(200).optional(),
     scenes: z.array(SceneSchema).min(5).max(8),
-    practiceQuestion: z.object({ question: z.string().min(1).max(400), answer: z.string().min(1).max(400) }),
+    practiceQuestion: z.object({
+      question: z.string().min(1).max(400),
+      answer: z.string().min(1).max(400),
+    }),
   })
   .superRefine((l, ctx) => {
     // Total duration (60–120s) is normalised after validation rather than
     // rejected here; playback follows the narration anyway.
     const ids = new Set<string>();
     for (const s of l.scenes) {
-      if (ids.has(s.id)) ctx.addIssue({ code: "custom", message: `Duplicate scene id ${s.id}`, path: ["scenes"] });
+      if (ids.has(s.id))
+        ctx.addIssue({ code: "custom", message: `Duplicate scene id ${s.id}`, path: ["scenes"] });
       ids.add(s.id);
       if (s.template === "graph" && s.math.length === 0) {
-        ctx.addIssue({ code: "custom", message: `Graph scene ${s.id} needs a math item "y = <fn>"`, path: ["scenes"] });
+        ctx.addIssue({
+          code: "custom",
+          message: `Graph scene ${s.id} needs a math item "y = <fn>"`,
+          path: ["scenes"],
+        });
       }
       if (s.template === "equationSteps" && s.math.length === 0) {
-        ctx.addIssue({ code: "custom", message: `equationSteps scene ${s.id} needs math items`, path: ["scenes"] });
+        ctx.addIssue({
+          code: "custom",
+          message: `equationSteps scene ${s.id} needs math items`,
+          path: ["scenes"],
+        });
       }
     }
   });
@@ -232,7 +303,13 @@ export const ReviewSchema = z.object({
     .array(
       z.object({
         sceneId: z.string(),
-        kind: z.enum(["wrong-definition", "skipped-step", "confusing-analogy", "level-mismatch", "other"]),
+        kind: z.enum([
+          "wrong-definition",
+          "skipped-step",
+          "confusing-analogy",
+          "level-mismatch",
+          "other",
+        ]),
         problem: z.string().max(300),
       }),
     )

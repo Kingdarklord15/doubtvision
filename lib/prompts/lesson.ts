@@ -70,7 +70,12 @@ OUTPUT JSON SHAPE:
 ${JSON_ONLY}
 `.trim();
 
-export function lessonPrompt(args: { doubt: string; meaning: string; level: Level; language: string }): string {
+export function lessonPrompt(args: {
+  doubt: string;
+  meaning: string;
+  level: Level;
+  language: string;
+}): string {
   return [
     `Student's doubt: """${args.doubt}"""`,
     `Meaning to explain: ${args.meaning}`,

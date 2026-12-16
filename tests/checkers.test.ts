@@ -3,7 +3,13 @@ import { checkMathItem, checkSceneLocal, sampleCurve } from "@/lib/checkers";
 import { latexToMath } from "@/lib/checkers/latex";
 import { checkBalance } from "@/lib/checkers/reaction";
 import { checkUnits } from "@/lib/checkers/units";
-import { DEMO_DERIVATIVES, DEMO_KINEMATICS, DEMO_PRODUCT_RULE, DEMO_REACTION, DEMO_SAMPLE } from "@/lib/llm/demo-lessons";
+import {
+  DEMO_DERIVATIVES,
+  DEMO_KINEMATICS,
+  DEMO_PRODUCT_RULE,
+  DEMO_REACTION,
+  DEMO_SAMPLE,
+} from "@/lib/llm/demo-lessons";
 import { LessonDraftSchema, type MathItem } from "@/lib/schema/lesson";
 
 const math = { subject: "math" as const };
@@ -43,7 +49,11 @@ describe("checkMathItem", () => {
 
   it("rejects a wrong derivative (product of derivatives)", () => {
     const r = checkMathItem(
-      { display: "\\frac{d}{dx}(x^2\\sin x) = 2x\\cos x", check: "d/dx (x^2*sin(x)) = 2*x*cos(x)", type: "derivative" },
+      {
+        display: "\\frac{d}{dx}(x^2\\sin x) = 2x\\cos x",
+        check: "d/dx (x^2*sin(x)) = 2*x*cos(x)",
+        type: "derivative",
+      },
       math,
     );
     expect(r.status).toBe("unverified");
@@ -64,29 +74,47 @@ describe("checkMathItem", () => {
   });
 
   it("verifies trig identities numerically when simplify is inconclusive", () => {
-    const r = checkMathItem({ display: "\\sin^2 x + \\cos^2 x = 1", check: "sin(x)^2 + cos(x)^2 = 1", type: "equality" }, math);
+    const r = checkMathItem(
+      { display: "\\sin^2 x + \\cos^2 x = 1", check: "sin(x)^2 + cos(x)^2 = 1", type: "equality" },
+      math,
+    );
     expect(r.status).toBe("verified");
   });
 
   it("rejects a false identity", () => {
-    const r = checkMathItem({ display: "(a+b)^{2} = a^{2} + b^{2}", check: "(a+b)^2 = a^2 + b^2", type: "equality" }, math);
+    const r = checkMathItem(
+      { display: "(a+b)^{2} = a^{2} + b^{2}", check: "(a+b)^2 = a^2 + b^2", type: "equality" },
+      math,
+    );
     expect(r.status).toBe("unverified");
   });
 
   it("checks solve steps by substitution", () => {
-    const ok = checkMathItem({ display: "x = 2", check: "2*x + 3 = 7 ; x = 2", type: "solve" }, math);
+    const ok = checkMathItem(
+      { display: "x = 2", check: "2*x + 3 = 7 ; x = 2", type: "solve" },
+      math,
+    );
     expect(ok.status).toBe("verified");
-    const bad = checkMathItem({ display: "x = 3", check: "2*x + 3 = 7 ; x = 3", type: "solve" }, math);
+    const bad = checkMathItem(
+      { display: "x = 3", check: "2*x + 3 = 7 ; x = 3", type: "solve" },
+      math,
+    );
     expect(bad.status).toBe("unverified");
   });
 
   it("treats a leading label in a chain as a label", () => {
-    const r = checkMathItem({ display: "v = 5 + 2 \\cdot 4 = 13", check: "5 + 2*4 = 13", type: "equality" }, math);
+    const r = checkMathItem(
+      { display: "v = 5 + 2 \\cdot 4 = 13", check: "5 + 2*4 = 13", type: "equality" },
+      math,
+    );
     expect(r.status).toBe("verified");
   });
 
   it("never marks an unparseable check as verified", () => {
-    const r = checkMathItem({ display: "x = 1", check: "the value of x is one", type: "equality" } as MathItem, math);
+    const r = checkMathItem(
+      { display: "x = 1", check: "the value of x is one", type: "equality" } as MathItem,
+      math,
+    );
     expect(r.status).toBe("unverified");
   });
 });
@@ -98,13 +126,22 @@ describe("units", () => {
   it("fails s = u t + a t (wrong units)", () =>
     expect(checkUnits("s = u*t + a*t", { ...units, s: "m" }).verdict).toBe("fail"));
   it("physics relation gets units-ok, not verified", () => {
-    const r = checkMathItem({ display: "v = u + a t", check: "v = u + a*t", type: "relation" }, { subject: "physics", units });
+    const r = checkMathItem(
+      { display: "v = u + a t", check: "v = u + a*t", type: "relation" },
+      { subject: "physics", units },
+    );
     expect(r.status).toBe("units-ok");
   });
 });
 
 describe("demo lessons (seed fixtures) pass every local check", () => {
-  for (const [name, lesson] of Object.entries({ DEMO_PRODUCT_RULE, DEMO_KINEMATICS, DEMO_DERIVATIVES, DEMO_REACTION, DEMO_SAMPLE })) {
+  for (const [name, lesson] of Object.entries({
+    DEMO_PRODUCT_RULE,
+    DEMO_KINEMATICS,
+    DEMO_DERIVATIVES,
+    DEMO_REACTION,
+    DEMO_SAMPLE,
+  })) {
     it(name, () => {
       const draft = LessonDraftSchema.parse(lesson);
       for (const scene of draft.scenes) {
@@ -139,12 +176,21 @@ describe("demo lessons (seed fixtures) pass every local check", () => {
 });
 
 describe("chemical reactions", () => {
-  const reaction = (display: string, check: string) => checkMathItem({ display, check, type: "reaction" }, { subject: "chemistry" });
+  const reaction = (display: string, check: string) =>
+    checkMathItem({ display, check, type: "reaction" }, { subject: "chemistry" });
 
   it("verifies a balanced equation whose LaTeX matches", () => {
-    expect(reaction("2\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow 2\\mathrm{H_2O}", "2 H2 + O2 -> 2 H2O").status).toBe("verified");
+    expect(
+      reaction("2\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow 2\\mathrm{H_2O}", "2 H2 + O2 -> 2 H2O")
+        .status,
+    ).toBe("verified");
     expect(reaction("\\ce{2H2 + O2 -> 2H2O}", "2 H2 + O2 -> 2 H2O").status).toBe("verified");
-    expect(reaction("\\mathrm{CaCO_3(s)} \\rightarrow \\mathrm{CaO(s)} + \\mathrm{CO_2(g)}", "CaCO3 -> CaO + CO2").status).toBe("verified");
+    expect(
+      reaction(
+        "\\mathrm{CaCO_3(s)} \\rightarrow \\mathrm{CaO(s)} + \\mathrm{CO_2(g)}",
+        "CaCO3 -> CaO + CO2",
+      ).status,
+    ).toBe("verified");
   });
   it("handles brackets, water of crystallisation, fractions and charges", () => {
     expect(checkBalance("3 Ca(OH)2 + 2 H3PO4 -> Ca3(PO4)2 + 6 H2O").ok).toBe(true);
@@ -153,28 +199,50 @@ describe("chemical reactions", () => {
     expect(checkBalance("Zn + Cu^2+ -> Zn^2+ + Cu").ok).toBe(true);
     expect(checkBalance("MnO4^- + 5 Fe^2+ + 8 H^+ -> Mn^2+ + 5 Fe^3+ + 4 H2O").ok).toBe(true);
     expect(checkBalance("N2 + 3 H2 <=> 2 NH3").ok).toBe(true);
-    expect(reaction("\\mathrm{Zn} + \\mathrm{Cu^{2+}} \\rightarrow \\mathrm{Zn^{2+}} + \\mathrm{Cu}", "Zn + Cu^2+ -> Zn^2+ + Cu").status).toBe("verified");
+    expect(
+      reaction(
+        "\\mathrm{Zn} + \\mathrm{Cu^{2+}} \\rightarrow \\mathrm{Zn^{2+}} + \\mathrm{Cu}",
+        "Zn + Cu^2+ -> Zn^2+ + Cu",
+      ).status,
+    ).toBe("verified");
   });
   it("rejects unbalanced atoms, unbalanced charge and unknown elements", () => {
-    expect(reaction("\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow \\mathrm{H_2O}", "H2 + O2 -> H2O").errors.join()).toMatch(/not balanced.*O: 2 on the left, 1 on the right/);
+    expect(
+      reaction(
+        "\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow \\mathrm{H_2O}",
+        "H2 + O2 -> H2O",
+      ).errors.join(),
+    ).toMatch(/not balanced.*O: 2 on the left, 1 on the right/);
     expect(checkBalance("Fe^2+ -> Fe^3+").ok).toBe(false);
     expect(reaction("\\mathrm{Xy_2}", "Xy2 -> Xy2").errors.join()).toMatch(/not an element/);
   });
   it("catches a display that shows a different reaction from the one checked", () => {
-    expect(reaction("\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow \\mathrm{H_2O}", "2 H2 + O2 -> 2 H2O").status).toBe("unverified");
+    expect(
+      reaction("\\mathrm{H_2} + \\mathrm{O_2} \\rightarrow \\mathrm{H_2O}", "2 H2 + O2 -> 2 H2O")
+        .status,
+    ).toBe("unverified");
   });
 });
 
 describe("chemistry formulas", () => {
   const units = { n: "mol", m: "g", M: "g/mol" };
   it("uses the lesson's own units, not the physics ones", () => {
-    const ok = checkMathItem({ display: "n = \\frac{m}{M}", check: "n = m/M", type: "relation" }, { subject: "chemistry", units });
+    const ok = checkMathItem(
+      { display: "n = \\frac{m}{M}", check: "n = m/M", type: "relation" },
+      { subject: "chemistry", units },
+    );
     expect(ok.status).toBe("units-ok");
-    const bad = checkMathItem({ display: "n = m M", check: "n = m*M", type: "relation" }, { subject: "chemistry", units });
+    const bad = checkMathItem(
+      { display: "n = m M", check: "n = m*M", type: "relation" },
+      { subject: "chemistry", units },
+    );
     expect(bad.errors.join()).toMatch(/units mismatch/i);
   });
   it("does not fail a formula just because a unit is unfamiliar", () => {
-    const r = checkMathItem({ display: "a = b", check: "a = b", type: "relation" }, { subject: "physics", units: { a: "furlong", b: "m" } });
+    const r = checkMathItem(
+      { display: "a = b", check: "a = b", type: "relation" },
+      { subject: "physics", units: { a: "furlong", b: "m" } },
+    );
     expect(r.status).toBe("reviewed");
   });
 });

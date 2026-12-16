@@ -1,10 +1,19 @@
 "use client";
 import { RichText, Tex } from "@/components/Tex";
-import { Heading, MathList, Reveal, SceneColumn, WriteOn, revealCount, type TemplateProps } from "./shared";
+import {
+  Heading,
+  MathList,
+  Reveal,
+  SceneColumn,
+  WriteOn,
+  revealCount,
+  type TemplateProps,
+} from "./shared";
 
 export function ConceptScene({ scene, progress }: TemplateProps<"concept">) {
   const { heading, keywords, formula, analogy } = scene.onScreen;
-  const items = keywords.length + (formula ? 1 : 0) + (analogy ? 1 : 0) + (scene.math.length ? 1 : 0);
+  const items =
+    keywords.length + (formula ? 1 : 0) + (analogy ? 1 : 0) + (scene.math.length ? 1 : 0);
   const shown = revealCount(items + 1, progress) - 1; // heading is always first
 
   // Order of appearance: analogy, keywords, formula, math.
@@ -25,7 +34,10 @@ export function ConceptScene({ scene, progress }: TemplateProps<"concept">) {
       <ul className="flex flex-wrap justify-center gap-[0.7em]">
         {keywords.map((word, i) => (
           <li key={i}>
-            <Reveal show={shown > firstKeyword + i} className="rounded-lg border-2 border-chalk/35 px-[0.9em] py-[0.4em] text-[1.05em]">
+            <Reveal
+              show={shown > firstKeyword + i}
+              className="rounded-lg border-2 border-chalk/35 px-[0.9em] py-[0.4em] text-[1.05em]"
+            >
               <RichText text={word} />
             </Reveal>
           </li>

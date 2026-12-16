@@ -4,7 +4,11 @@ const STEPS = 240;
 type Compile = (expr: string) => { evaluate(scope: { x: number }): unknown };
 
 /** y values at equal steps across xRange (null where the function is undefined). */
-export function sampleFunction(compile: Compile, fn: string, [x0, x1]: [number, number]): (number | null)[] {
+export function sampleFunction(
+  compile: Compile,
+  fn: string,
+  [x0, x1]: [number, number],
+): (number | null)[] {
   let f: ReturnType<Compile> | null = null;
   try {
     f = compile(fn);

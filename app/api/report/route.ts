@@ -25,6 +25,9 @@ export async function POST(req: Request) {
     return Response.json({ ok: true });
   } catch (e) {
     console.error("[report]", e);
-    return Response.json({ error: "Couldn't save your report. Please try again." }, { status: 500 });
+    return Response.json(
+      { error: "Couldn't save your report. Please try again." },
+      { status: 500 },
+    );
   }
 }

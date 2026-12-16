@@ -5,8 +5,35 @@
 import { createHash } from "node:crypto";
 
 const FILLER = new Set([
-  "please", "pls", "plz", "explain", "me", "the", "a", "an", "what", "is", "are", "why", "how", "does", "do",
-  "i", "dont", "don't", "understand", "can", "you", "tell", "about", "of", "to", "in", "sir", "maam", "mam",
+  "please",
+  "pls",
+  "plz",
+  "explain",
+  "me",
+  "the",
+  "a",
+  "an",
+  "what",
+  "is",
+  "are",
+  "why",
+  "how",
+  "does",
+  "do",
+  "i",
+  "dont",
+  "don't",
+  "understand",
+  "can",
+  "you",
+  "tell",
+  "about",
+  "of",
+  "to",
+  "in",
+  "sir",
+  "maam",
+  "mam",
 ]);
 
 export function normaliseTopic(s: string): string {

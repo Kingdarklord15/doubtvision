@@ -37,7 +37,11 @@ export interface VerifyContext extends CheckContext {
 
 type ReviewOutcome = { ok: true; review: Review } | { ok: false; error: string };
 
-export async function runReviewer(ctx: VerifyContext, scenes: Scene[], extra?: { practiceQuestion?: unknown }): Promise<ReviewOutcome> {
+export async function runReviewer(
+  ctx: VerifyContext,
+  scenes: Scene[],
+  extra?: { practiceQuestion?: unknown },
+): Promise<ReviewOutcome> {
   try {
     const review = await generateValidated(
       ctx.llm,
@@ -63,17 +67,28 @@ export async function runReviewer(ctx: VerifyContext, scenes: Scene[], extra?: {
 
 function issuesFor(review: ReviewOutcome, sceneId: string): string[] {
   if (!review.ok) return [];
-  return review.review.issues.filter((i) => i.sceneId === sceneId).map((i) => `Reviewer (${i.kind}): ${i.problem}`);
+  return review.review.issues
+    .filter((i) => i.sceneId === sceneId)
+    .map((i) => `Reviewer (${i.kind}): ${i.problem}`);
 }
 
-function badgeFor(scene: Scene, steps: StepResult[], issues: string[], reviewed: boolean): SceneBadge {
+function badgeFor(
+  scene: Scene,
+  steps: StepResult[],
+  issues: string[],
+  reviewed: boolean,
+): SceneBadge {
   if (issues.length || steps.some((s) => s.status === "unverified")) return "unverified";
   if (!reviewed) return "unverified";
   if (steps.length > 0 && steps.every((s) => s.status === "verified")) return "verified";
   return "reviewed";
 }
 
-export async function repairScene(ctx: VerifyContext, scene: Scene, errors: string[]): Promise<Scene | null> {
+export async function repairScene(
+  ctx: VerifyContext,
+  scene: Scene,
+  errors: string[],
+): Promise<Scene | null> {
   try {
     const fixed = await generateValidated(
       ctx.llm,
@@ -81,7 +96,13 @@ export async function repairScene(ctx: VerifyContext, scene: Scene, errors: stri
         task: "repair",
         role: "draft",
         instructions: REPAIR_SYSTEM,
-        prompt: repairPrompt({ lessonTitle: ctx.lessonTitle, level: ctx.level, units: ctx.units, scene, errors }),
+        prompt: repairPrompt({
+          lessonTitle: ctx.lessonTitle,
+          level: ctx.level,
+          units: ctx.units,
+          scene,
+          errors,
+        }),
         maxTokens: ctx.maxTokens.repair,
         temperature: 0.2,
         demoInput: { scene },
@@ -95,7 +116,11 @@ export async function repairScene(ctx: VerifyContext, scene: Scene, errors: stri
 }
 
 /** Checks + repairs one scene. `review` is the lesson-level review (or null to review this scene alone). */
-export async function verifyScene(ctx: VerifyContext, scene: Scene, review: ReviewOutcome | null): Promise<VerifiedScene> {
+export async function verifyScene(
+  ctx: VerifyContext,
+  scene: Scene,
+  review: ReviewOutcome | null,
+): Promise<VerifiedScene> {
   let current = scene;
   let local = checkSceneLocal(current, ctx);
   let rev = review ?? (await runReviewer(ctx, [current]));
@@ -118,7 +143,8 @@ export async function verifyScene(ctx: VerifyContext, scene: Scene, review: Revi
 
   const reviewerFailed = !rev.ok;
   const issues = [...local.errors, ...reviewIssues];
-  if (reviewerFailed) issues.push("The reviewer could not check this scene, so it is shown as unverified.");
+  if (reviewerFailed)
+    issues.push("The reviewer could not check this scene, so it is shown as unverified.");
   const verification: SceneVerification = {
     badge: badgeFor(current, local.steps, issues, !reviewerFailed),
     steps: local.steps,
@@ -126,7 +152,11 @@ export async function verifyScene(ctx: VerifyContext, scene: Scene, review: Revi
     repairAttempts: attempts,
   };
   if (current.template === "graph") {
-    return { ...current, verification, curve: sampleCurve(current.onScreen.fn, current.onScreen.xRange) };
+    return {
+      ...current,
+      verification,
+      curve: sampleCurve(current.onScreen.fn, current.onScreen.xRange),
+    };
   }
   return { ...current, verification } as VerifiedScene;
 }

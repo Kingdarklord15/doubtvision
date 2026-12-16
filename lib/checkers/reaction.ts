@@ -58,7 +58,8 @@ export function countAtoms(formula: string): Counts {
         const inner = stack.pop()!;
         const outer = stack[stack.length - 1];
         if (!outer) throw new Error(`brackets don't match in "${formula}"`);
-        for (const [el, n] of Object.entries(inner)) outer[el] = (outer[el] ?? 0) + n * Number(t[5] || 1);
+        for (const [el, n] of Object.entries(inner))
+          outer[el] = (outer[el] ?? 0) + n * Number(t[5] || 1);
       }
     }
     if (stack.length !== 1) throw new Error(`brackets don't match in "${formula}"`);
@@ -93,7 +94,9 @@ function readReaction(text: string): [Term[], Term[]] {
 
 function total(terms: Term[]): Counts {
   const out: Counts = {};
-  for (const t of terms) for (const [el, n] of Object.entries(countAtoms(t.formula))) out[el] = (out[el] ?? 0) + n * t.times;
+  for (const t of terms)
+    for (const [el, n] of Object.entries(countAtoms(t.formula)))
+      out[el] = (out[el] ?? 0) + n * t.times;
   return out;
 }
 
@@ -102,10 +105,18 @@ export function checkBalance(check: string): ReactionResult {
   const names = [...new Set([...Object.keys(left), ...Object.keys(right)])];
   const wrong = names.filter((n) => Math.abs((left[n] ?? 0) - (right[n] ?? 0)) > 1e-9);
   if (wrong.length) {
-    return { ok: false, detail: wrong.map((n) => `${n}: ${left[n] ?? 0} on the left, ${right[n] ?? 0} on the right`).join("; ") };
+    return {
+      ok: false,
+      detail: wrong
+        .map((n) => `${n}: ${left[n] ?? 0} on the left, ${right[n] ?? 0} on the right`)
+        .join("; "),
+    };
   }
   const atoms = names.filter((n) => n !== CHARGE).map((n) => `${n} ${left[n]}`);
-  return { ok: true, detail: `atoms match on both sides (${atoms.join(", ")})${names.includes(CHARGE) ? " and so does the charge" : ""}` };
+  return {
+    ok: true,
+    detail: `atoms match on both sides (${atoms.join(", ")})${names.includes(CHARGE) ? " and so does the charge" : ""}`,
+  };
 }
 
 /** Turns the LaTeX a student sees into the plain text form used by the check. */
@@ -136,7 +147,9 @@ const normal = (terms: Term[]) =>
 export function sameReaction(displayLatex: string, check: string): boolean {
   try {
     // Join pieces the LaTeX left apart ("2 H2 (g)" → "2 H2(g)").
-    const shown = readReaction(latexToReaction(displayLatex).replace(/\s+\((s|l|g|aq)\)/gi, "($1)"));
+    const shown = readReaction(
+      latexToReaction(displayLatex).replace(/\s+\((s|l|g|aq)\)/gi, "($1)"),
+    );
     const real = readReaction(check);
     return normal(shown[0]) === normal(real[0]) && normal(shown[1]) === normal(real[1]);
   } catch {

@@ -43,13 +43,16 @@ export async function streamLesson(
   });
   if (!res.ok || !res.body) {
     const problem = await res.json().catch(() => ({}));
-    throw new Error(problem.error ?? "The lesson couldn't start. Check your connection and try again.");
+    throw new Error(
+      problem.error ?? "The lesson couldn't start. Check your connection and try again.",
+    );
   }
 
   let meta: Meta | null = null;
   let total: number | undefined; // known at once for saved lessons, otherwise only at the end
   const scenes: VerifiedScene[] = [];
-  const showScenes = () => on.onScenes(Array.from({ length: total ?? scenes.length + 1 }, (_, i) => scenes[i]));
+  const showScenes = () =>
+    on.onScenes(Array.from({ length: total ?? scenes.length + 1 }, (_, i) => scenes[i]));
 
   for await (const event of readLines(res.body)) {
     switch (event.type) {

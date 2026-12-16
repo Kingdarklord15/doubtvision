@@ -21,10 +21,10 @@ Rules:
 - "clear" when a science student would almost certainly mean one thing, even if the
   wording is informal or has typos ("derivative of x^2 sin x", "why is sky blue", "balence H2 + O2").
 - "ambiguous" only when 2+ meanings are genuinely likely (e.g. "explain derivation" could be
-  derivatives in calculus, deriving a formula, or derivation in grammar).
+  derivatives in calculus, or deriving a formula).
 - Use the student's earlier doubts in this session as context. If they make the meaning obvious,
   answer "clear".
-- If ambiguous, give 2–4 short options (max 8 words each), most likely first.
+- If ambiguous, give 2–4 short options (max 8 words each), most likely first. Only maths and science meanings.
 - "mostLikely" is the meaning you'd pick if the student skips the question.
 - "subject": "math", "physics", "chemistry", "science" (biology, earth, space and everyday science), or
   "other" for anything that is not maths or science (history, politics, films, personal advice, essays,
@@ -40,7 +40,10 @@ ${JSON_ONLY}
 
 export function clarifyPrompt(doubt: string, sessionHistory: string[]): string {
   const history = sessionHistory.length
-    ? `Earlier doubts in this session (oldest first):\n${sessionHistory.slice(-5).map((d) => `- ${d}`).join("\n")}\n\n`
+    ? `Earlier doubts in this session (oldest first):\n${sessionHistory
+        .slice(-5)
+        .map((d) => `- ${d}`)
+        .join("\n")}\n\n`
     : "";
   return `${history}Student's doubt: """${doubt}"""`;
 }

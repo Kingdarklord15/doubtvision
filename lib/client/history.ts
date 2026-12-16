@@ -21,7 +21,8 @@ export interface HistoryItem {
   key?: string;
 }
 
-export const historyKey = (topicKey: string, level: string) => `${topicKey.trim().toLowerCase()}|${level}`;
+export const historyKey = (topicKey: string, level: string) =>
+  `${topicKey.trim().toLowerCase()}|${level}`;
 
 function safe<T>(fn: () => T, fallback: T): T {
   try {
@@ -37,7 +38,14 @@ export function getHistory(): HistoryItem[] {
 
 export function saveLessonLocally(lesson: Lesson, key: string) {
   safe(() => {
-    const item: HistoryItem = { id: lesson.id, title: lesson.title, doubt: lesson.doubt, level: lesson.level, createdAt: lesson.createdAt, key };
+    const item: HistoryItem = {
+      id: lesson.id,
+      title: lesson.title,
+      doubt: lesson.doubt,
+      level: lesson.level,
+      createdAt: lesson.createdAt,
+      key,
+    };
     const list = [item, ...getHistory().filter((h) => h.id !== lesson.id)];
     const removed = list.slice(MAX_HISTORY);
     localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
@@ -57,7 +65,9 @@ export function getLocalLesson(id: string): Lesson | null {
 export function findLocalLesson(key: string): Lesson | null {
   const item = getHistory().find((h) => h.key === key);
   const lesson = item ? getLocalLesson(item.id) : null;
-  return lesson && !lesson.demo && lesson.scenes.every((s) => s.verification.badge !== "unverified") ? lesson : null;
+  return lesson && !lesson.demo && lesson.scenes.every((s) => s.verification.badge !== "unverified")
+    ? lesson
+    : null;
 }
 
 export function clearHistory() {
@@ -73,7 +83,11 @@ export function getSessionDoubts(): string[] {
 }
 
 export function addSessionDoubt(d: string) {
-  safe(() => sessionStorage.setItem(SESSION_DOUBTS, JSON.stringify([...getSessionDoubts(), d].slice(-10))), undefined);
+  safe(
+    () =>
+      sessionStorage.setItem(SESSION_DOUBTS, JSON.stringify([...getSessionDoubts(), d].slice(-10))),
+    undefined,
+  );
 }
 
 export function getSessionId(): string {

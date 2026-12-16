@@ -71,9 +71,13 @@ class SupabaseStore implements Store {
     return (data?.data as Lesson) ?? null;
   }
   async saveLesson(lesson: Lesson) {
-    const { error } = await this.db
-      .from("lessons")
-      .upsert({ id: lesson.id, title: lesson.title, level: lesson.level, data: lesson, created_at: lesson.createdAt });
+    const { error } = await this.db.from("lessons").upsert({
+      id: lesson.id,
+      title: lesson.title,
+      level: lesson.level,
+      data: lesson,
+      created_at: lesson.createdAt,
+    });
     if (error) throw error;
   }
   async saveReport(r: Report) {
@@ -90,7 +94,12 @@ class SupabaseStore implements Store {
   async saveChat(records: ChatRecord[]) {
     if (!records.length) return;
     const { error } = await this.db.from("chat_messages").insert(
-      records.map((r) => ({ lesson_id: r.lessonId, session_id: r.sessionId, role: r.role, content: r.content })),
+      records.map((r) => ({
+        lesson_id: r.lessonId,
+        session_id: r.sessionId,
+        role: r.role,
+        content: r.content,
+      })),
     );
     if (error) throw error;
   }
@@ -103,7 +112,9 @@ export function getStore(): Store {
   const { supabase } = getConfig();
   g.__dvStore =
     supabase.url && supabase.serviceKey
-      ? new SupabaseStore(createClient(supabase.url, supabase.serviceKey, { auth: { persistSession: false } }))
+      ? new SupabaseStore(
+          createClient(supabase.url, supabase.serviceKey, { auth: { persistSession: false } }),
+        )
       : new MemoryStore();
   return g.__dvStore;
 }

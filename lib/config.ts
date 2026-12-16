@@ -6,11 +6,18 @@ import "server-only";
 
 export type ProviderName = "openai" | "anthropic" | "google" | "demo";
 
-const DEFAULT_MODELS: Record<Exclude<ProviderName, "demo">, { draft: string; review: string; chat: string }> = {
+const DEFAULT_MODELS: Record<
+  Exclude<ProviderName, "demo">,
+  { draft: string; review: string; chat: string }
+> = {
   openai: { draft: "gpt-5.4-mini", review: "gpt-5.5", chat: "gpt-5.4-mini" },
   anthropic: { draft: "claude-haiku-5-5", review: "claude-sonnet-5-5", chat: "claude-haiku-5-5" },
   // Flash for reviewing too: Pro is much slower and has tight free-tier limits. Set REVIEW_MODEL=gemini-pro-latest for a stricter review.
-  google: { draft: "gemini-flash-latest", review: "gemini-flash-latest", chat: "gemini-flash-latest" },
+  google: {
+    draft: "gemini-flash-latest",
+    review: "gemini-flash-latest",
+    chat: "gemini-flash-latest",
+  },
 };
 
 /** A lighter model, tried once when the main one is overloaded. Google's "high demand" errors are common. */
@@ -46,7 +53,10 @@ function resolveProvider(): ProviderName {
 
 export function getConfig() {
   const provider = resolveProvider();
-  const defaults = provider === "demo" ? { draft: "demo", review: "demo", chat: "demo" } : DEFAULT_MODELS[provider];
+  const defaults =
+    provider === "demo"
+      ? { draft: "demo", review: "demo", chat: "demo" }
+      : DEFAULT_MODELS[provider];
   return {
     provider,
     models: {
@@ -58,7 +68,9 @@ export function getConfig() {
       chat: process.env.CHAT_MODEL || defaults.chat,
       /** Tried once when a model is overloaded or too slow. Never used for the reviewer. FALLBACK_MODEL=none turns it off. */
       fallback:
-        process.env.FALLBACK_MODEL === "none" || provider === "demo" ? "" : process.env.FALLBACK_MODEL || DEFAULT_FALLBACK[provider],
+        process.env.FALLBACK_MODEL === "none" || provider === "demo"
+          ? ""
+          : process.env.FALLBACK_MODEL || DEFAULT_FALLBACK[provider],
     },
     /** Time limits in milliseconds, so a hanging AI call never blocks a lesson for minutes. */
     timeoutMs: {

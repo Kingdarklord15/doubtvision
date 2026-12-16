@@ -11,7 +11,13 @@ import type { Store } from "@/lib/storage";
 
 const store = (): Store => {
   const m = new Map<string, Lesson>();
-  return { kind: "memory", getLesson: async (id) => m.get(id) ?? null, saveLesson: async (l) => void m.set(l.id, l), saveReport: async () => {}, saveChat: async () => {} };
+  return {
+    kind: "memory",
+    getLesson: async (id) => m.get(id) ?? null,
+    saveLesson: async (l) => void m.set(l.id, l),
+    saveReport: async () => {},
+    saveChat: async () => {},
+  };
 };
 
 describe("lesson stream parser", () => {
@@ -67,7 +73,13 @@ describe("streamed generation", () => {
     const { llm, log } = streamingLlm(DEMO_KINEMATICS);
     const events: LessonEvent[] = [];
     await generateLesson(
-      { doubt: "why is v = u + at", meaning: "v = u + at", topicKey: "k", level: "class12", language: "en" },
+      {
+        doubt: "why is v = u + at",
+        meaning: "v = u + at",
+        topicKey: "k",
+        level: "class12",
+        language: "en",
+      },
       { llm, store: store(), demo: false, maxTokens: { lesson: 1, repair: 1, review: 1 } },
       (e) => void events.push(e),
     );
@@ -78,15 +90,29 @@ describe("streamed generation", () => {
     const idx = events.flatMap((e) => (e.type === "scene" ? [e.index] : []));
     expect(idx).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     const metas = events.filter((e) => e.type === "meta");
-    expect(metas.at(-1)).toMatchObject({ sceneCount: 8, lesson: { practiceQuestion: DEMO_KINEMATICS.practiceQuestion } });
+    expect(metas.at(-1)).toMatchObject({
+      sceneCount: 8,
+      lesson: { practiceQuestion: DEMO_KINEMATICS.practiceQuestion },
+    });
     expect(events.at(-1)).toMatchObject({ type: "done", sceneCount: 8 });
   });
 
   it("demo provider still produces fully checked seed lessons through the stream", async () => {
     const events: LessonEvent[] = [];
     await generateLesson(
-      { doubt: "derivative of x^2 sin x", meaning: "derivative of x^2 sin x", topicKey: "d", level: "class12", language: "en" },
-      { llm: createDemoClient(), store: store(), demo: true, maxTokens: { lesson: 1, repair: 1, review: 1 } },
+      {
+        doubt: "derivative of x^2 sin x",
+        meaning: "derivative of x^2 sin x",
+        topicKey: "d",
+        level: "class12",
+        language: "en",
+      },
+      {
+        llm: createDemoClient(),
+        store: store(),
+        demo: true,
+        maxTokens: { lesson: 1, repair: 1, review: 1 },
+      },
       (e) => void events.push(e),
     );
     const scenes = events.flatMap((e) => (e.type === "scene" ? [e.scene] : []));
@@ -96,7 +122,13 @@ describe("streamed generation", () => {
 });
 
 describe("instant start and scope", () => {
-  const req = { doubt: "d", meaning: "m", topicKey: "t", level: "class12" as const, language: "en" };
+  const req = {
+    doubt: "d",
+    meaning: "m",
+    topicKey: "t",
+    level: "class12" as const,
+    language: "en",
+  };
   const limits = { lesson: 1, repair: 1, review: 1 };
 
   it("sends the title before its review is back, then replaces it with the reviewed one", async () => {
@@ -122,7 +154,10 @@ describe("instant start and scope", () => {
     const preview = events.find((e) => e.type === "preview");
     expect(preview?.type === "preview" && preview.scene.verification.badge).toBe("checking");
     const first = events.find((e) => e.type === "scene");
-    expect(first?.type === "scene" && [first.index, first.scene.verification.badge]).toEqual([0, "reviewed"]);
+    expect(first?.type === "scene" && [first.index, first.scene.verification.badge]).toEqual([
+      0,
+      "reviewed",
+    ]);
   });
 
   it("politely refuses anything that is not maths or science", async () => {
@@ -133,7 +168,9 @@ describe("instant start and scope", () => {
         yield '{"title":"Cricket","level":"class10","subject":"other","assumedMeaning":"cricket","scenes":[],"practiceQuestion":{}}';
       },
     };
-    await expect(generateLesson(req, { llm, store: store(), demo: false, maxTokens: limits }, () => {})).rejects.toThrow(/maths, physics, chemistry/);
+    await expect(
+      generateLesson(req, { llm, store: store(), demo: false, maxTokens: limits }, () => {}),
+    ).rejects.toThrow(/maths, physics, chemistry/);
   });
 });
 
@@ -150,7 +187,8 @@ describe("shared runs", () => {
     };
     const a: string[] = [];
     const b: string[] = [];
-    const push = (list: string[]) => (e: LessonEvent) => void (e.type === "status" && list.push(e.message));
+    const push = (list: string[]) => (e: LessonEvent) =>
+      void (e.type === "status" && list.push(e.message));
     const first = watchRun("x", generate, push(a));
     first.leave();
     const second = watchRun("x", generate, push(b));

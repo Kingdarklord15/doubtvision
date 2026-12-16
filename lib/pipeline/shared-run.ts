@@ -20,7 +20,11 @@ const runs = new Map<string, Run>();
 export const isRunning = (id: string) => runs.has(id);
 
 /** Joins the run for this lesson, starting it if nobody has yet. */
-export function watchRun(id: string, generate: (emit: Listener) => Promise<void>, listener: Listener) {
+export function watchRun(
+  id: string,
+  generate: (emit: Listener) => Promise<void>,
+  listener: Listener,
+) {
   let run = runs.get(id);
   if (!run) {
     const started: Run = { sent: [], listeners: new Set(), finished: Promise.resolve() };

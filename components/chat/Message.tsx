@@ -4,41 +4,41 @@ import { memo } from "react";
 import { StepBadge } from "@/components/Badges";
 import { ReportButton } from "@/components/ReportButton";
 import { Tex } from "@/components/Tex";
-import type { ChatMathRow } from "@/lib/client/chat-math";
-import type { VerifiedScene } from "@/lib/schema/lesson";
+import type { ChatMessage } from "@/lib/client/use-tutor";
 import { MiniScene } from "./MiniScene";
 
 export const loadMarkdown = () => import("./Markdown");
 const Markdown = dynamic(loadMarkdown, { loading: () => <p>…</p> });
 
-export interface Msg {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  streaming?: boolean;
-  /** Equations in the reply with their check results. */
-  math?: ChatMathRow[];
-  checking?: boolean;
-  mini?: VerifiedScene;
-  error?: string;
+interface MessageProps {
+  message: ChatMessage;
+  lessonId: string;
+  sceneIndex: number;
 }
 
-/** One chat bubble. memo: while a reply streams in, the older messages are not drawn again. */
-export const Message = memo(function Message({ m, lessonId, sceneIndex }: { m: Msg; lessonId: string; sceneIndex: number }) {
-  if (m.role === "user") {
+/** One chat message. memo: while a reply streams in, the older messages are not drawn again. */
+export const Message = memo(function Message({ message, lessonId, sceneIndex }: MessageProps) {
+  const { id, role, content, streaming, checking, math = [], mini, error } = message;
+
+  if (role === "user") {
     return (
-      <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-pen px-3 py-2 text-white">{m.content}</p>
+      <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-pen px-3.5 py-2 text-white">
+        {content}
+      </p>
     );
   }
+
   return (
     <div>
-      {m.content ? <Markdown text={m.content} /> : m.streaming && <p className="animate-pulse text-ink-soft">Thinking…</p>}
-      {m.mini && <MiniScene scene={m.mini} />}
-      {m.error && <p className="mt-1 text-bad">{m.error}</p>}
-      {m.checking && <p className="mt-1 text-sm text-ink-soft">Checking the equations…</p>}
-      {m.math && m.math.length > 0 && (
+      {content && <Markdown text={content} />}
+      {!content && streaming && <p className="animate-pulse text-ink-soft">Thinking…</p>}
+      {mini && <MiniScene scene={mini} />}
+      {error && <p className="mt-1 text-bad">{error}</p>}
+      {checking && <p className="mt-1 text-sm text-ink-soft">Checking the equations…</p>}
+
+      {math.length > 0 && (
         <ul className="mt-2 space-y-1.5 border-l-2 border-rule pl-3" aria-label="Equation checks">
-          {m.math.map((row, i) => (
+          {math.map((row, i) => (
             <li key={i} className="flex items-center justify-between gap-2">
               <span className="min-w-0 overflow-x-auto">
                 <Tex math={row.display} />
@@ -48,12 +48,13 @@ export const Message = memo(function Message({ m, lessonId, sceneIndex }: { m: M
           ))}
         </ul>
       )}
-      {!m.streaming && (m.content || m.mini) && (
+
+      {!streaming && (content || mini) && (
         <ReportButton
           lessonId={lessonId}
           kind="chat"
-          messageId={m.id}
-          context={{ answer: m.content.slice(0, 2000), sceneIndex }}
+          messageId={id}
+          context={{ answer: content.slice(0, 2000), sceneIndex }}
           className="mt-1 inline-flex items-center gap-1 text-sm text-ink-soft hover:text-ink hover:underline"
         />
       )}

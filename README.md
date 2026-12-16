@@ -4,6 +4,8 @@ A student asks any **maths, physics, chemistry or general science** question and
 
 **Accuracy beats flashiness.** No equation is shown as "✓ verified" unless a symbolic/numeric checker actually confirmed it, and the LaTeX the student sees has been matched against what was checked.
 
+![Home page](docs/home.png)
+
 ![Lesson player](docs/lesson.png)
 
 ## Tech stack
@@ -16,6 +18,8 @@ Kept small on purpose, so it is easy to read and change:
 - **KaTeX** to show equations, **math.js** (server only) to check them, **Zod** to validate AI output
 - **Vercel AI SDK** to talk to Gemini, OpenAI or Claude
 
+New to the code? Start with the **[code tour](docs/CODE_TOUR.md)**.
+
 ## How it works
 
 ```
@@ -23,19 +27,19 @@ clarify → plan → script (JSON scenes) → math + numeric + units + graph che
         → reviewer agent → repair failing scenes (max 2) → play → chat tutor → report a mistake
 ```
 
-| Step | Where | What it does |
-|---|---|---|
-| Clarify | `app/api/clarify` · `lib/prompts/clarify.ts` | Classifies the doubt as clear or ambiguous, and finds its subject. Not maths or science? It is declined here. Asks **at most once** (2–4 chips + "Something else" + level picker). Uses earlier doubts in the session as context. Skip picks the most likely meaning and states it. |
-| Script | `app/api/lesson` · `lib/prompts/lesson.ts` · `lib/pipeline/stream-parser.ts` | LLM returns strict JSON (5–8 scenes, 60–120 s), **streamed**: each scene is validated with **Zod** the moment it is written. The title plays at once (marked "checking…") while its review runs; scenes 2–3 and the rest follow in two more review batches. If streaming fails, it falls back to a full generation with one Zod retry. |
-| Checkers | `lib/checkers/*` | **Symbolic** (math.js simplify / derivative), **numeric spot check** (3 random points), **units** (dimensional analysis for physics and chemistry), **reactions** (counts atoms and charge on both sides), **graph** (plotted fn = equation shown), and **display↔check matching** (a small LaTeX reader). |
-| Reviewer | `lib/prompts/reviewer.ts` · `lib/pipeline/verify.ts` | A **separate, stronger** model acting as a strict teacher. It flags wrong definitions, skipped steps, confusing analogies and level mismatch. |
-| Repair | `lib/prompts/repair.ts` | Sends the specific errors back to fix **that scene only** (max 2 attempts). If it still fails, the scene plays with a **⚠ unverified** label and the reasons. |
-| Player | `components/player`, `components/templates` | 9 templates (title, concept, equationSteps, graph, diagram, comparison, example, commonMistake, recap). Diagrams are labelled shapes and arrows drawn in step with the voice. Hover or touch a graph to read its values. Captions, full screen, and keyboard control. |
-| Tutor | `app/api/chat` · `components/chat` | Answers any maths or science question. Streams replies with KaTeX. Context = lesson summary + current scene + level + last 10 messages. Equations in replies are checked (`/api/verify`). "Show again" makes a checked mini scene. |
+| Step     | Where                                                                        | What it does                                                                                                                                                                                                                                                                                                                           |
+| -------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clarify  | `app/api/clarify` · `lib/prompts/clarify.ts`                                 | Classifies the doubt as clear or ambiguous, and finds its subject. Not maths or science? It is declined here. Asks **at most once** (2–4 chips + "Something else" + level picker). Uses earlier doubts in the session as context. Skip picks the most likely meaning and states it.                                                    |
+| Script   | `app/api/lesson` · `lib/prompts/lesson.ts` · `lib/pipeline/stream-parser.ts` | LLM returns strict JSON (5–8 scenes, 60–120 s), **streamed**: each scene is validated with **Zod** the moment it is written. The title plays at once (marked "checking…") while its review runs; scenes 2–3 and the rest follow in two more review batches. If streaming fails, it falls back to a full generation with one Zod retry. |
+| Checkers | `lib/checkers/*`                                                             | **Symbolic** (math.js simplify / derivative), **numeric spot check** (3 random points), **units** (dimensional analysis for physics and chemistry), **reactions** (counts atoms and charge on both sides), **graph** (plotted fn = equation shown), and **display↔check matching** (a small LaTeX reader).                             |
+| Reviewer | `lib/prompts/reviewer.ts` · `lib/pipeline/verify.ts`                         | A **separate, stronger** model acting as a strict teacher. It flags wrong definitions, skipped steps, confusing analogies and level mismatch.                                                                                                                                                                                          |
+| Repair   | `lib/prompts/repair.ts`                                                      | Sends the specific errors back to fix **that scene only** (max 2 attempts). If it still fails, the scene plays with a **⚠ unverified** label and the reasons.                                                                                                                                                                          |
+| Player   | `components/player`, `components/templates`                                  | 9 templates (title, concept, equationSteps, graph, diagram, comparison, example, commonMistake, recap). Diagrams are labelled shapes and arrows drawn in step with the voice. Hover or touch a graph to read its values. Captions, full screen, and keyboard control.                                                                  |
+| Tutor    | `app/api/chat` · `components/chat`                                           | Answers any maths or science question. Streams replies with KaTeX. Context = lesson summary + current scene + level + last 10 messages. Equations in replies are checked (`/api/verify`). "Show again" makes a checked mini scene.                                                                                                     |
 
 ### Badges
 
-- **✓ verified**: the step passed the symbolic/numeric check (or, for a reaction, it is balanced) *and* its LaTeX matches the check.
+- **✓ verified**: the step passed the symbolic/numeric check (or, for a reaction, it is balanced) _and_ its LaTeX matches the check.
 - **units ✓**: a physics law (e.g. `v = u + at`) whose units match. Laws can't be proven by algebra, so they are never called "verified".
 - **reviewed**: conceptual content checked by the reviewer agent.
 - **⚠ unverified**: something failed or couldn't be checked. Shown, never hidden.
@@ -52,12 +56,12 @@ npm run dev                  # http://localhost:3000
 
 ### Seed doubts and expected behaviour
 
-| Doubt | Expected |
-|---|---|
-| `explain derivation` | Triggers the clarify step: *Derivatives in calculus · Deriving a formula · Derivation in grammar*. If you asked about derivatives earlier in the session, it is treated as clear. |
-| `derivative of x^2 sin x` | Product-rule lesson. All equation steps **✓ verified**; the graph is verified against `y = x² sin x`. |
-| `why is v = u + at` | Physics lesson. `a = (v−u)/t` gets **units ✓**, the rearrangement steps get **✓ verified**, and the units are checked (m/s on both sides). |
-| `balance H2 + O2 → H2O` | Chemistry lesson. The balanced equations are **✓ verified** by counting atoms. |
+| Doubt                     | Expected                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `explain derivation`      | Triggers the clarify step: _Derivatives in calculus · Deriving a formula_. If you asked about derivatives earlier in the session, it is treated as clear. |
+| `derivative of x^2 sin x` | Product-rule lesson. All equation steps **✓ verified**; the graph is verified against `y = x² sin x`.                                                     |
+| `why is v = u + at`       | Physics lesson. `a = (v−u)/t` gets **units ✓**, the rearrangement steps get **✓ verified**, and the units are checked (m/s on both sides).                |
+| `balance H2 + O2 → H2O`   | Chemistry lesson. The balanced equations are **✓ verified** by counting atoms.                                                                            |
 
 ### Player shortcuts
 
@@ -67,25 +71,26 @@ npm run dev                  # http://localhost:3000
 
 ```bash
 npm test          # 67 tests: checkers, reactions, units, Zod retry, repair loop, caching, busy AI, seed doubts
-npm run typecheck
+npm run check     # types, lint and tests together
+npm run format    # tidy the code
 ```
 
 ## Environment variables
 
 See [`.env.example`](.env.example). Key ones:
 
-| Variable | Purpose |
-|---|---|
-| `LLM_PROVIDER` | `openai`, `anthropic`, `google` or `demo`. Blank = first provider with a key. |
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` | LLM key (server-side only, never sent to the browser). |
-| `DRAFT_MODEL`, `REVIEW_MODEL`, `CHAT_MODEL` | Cheaper model for drafting, stronger model for the reviewer. Defaults are set per provider. |
-| `FALLBACK_MODEL` | Lighter model tried once when the main one is overloaded or too slow. `none` turns it off. |
-| `CLARIFY_TIMEOUT_MS`, `LLM_CALL_TIMEOUT_MS`, `LLM_SILENCE_TIMEOUT_MS` | How long to wait for the AI before giving up. |
-| `MAX_TOKENS_*` | Output-token caps per request type. |
-| `RATE_LIMIT_*_PER_HOUR` | Per-IP limits. |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Persistent storage. Run `supabase/schema.sql` first. |
-| `TTS_PROVIDER` | `none` (free browser voice, default), `google` (natural Gemini voice using your Gemini key), or `openai` / `elevenlabs`. |
-| `GOOGLE_THINKING_LEVEL` | Gemini thinking depth; `low` (default) keeps lessons fast. |
+| Variable                                                                | Purpose                                                                                                                  |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `LLM_PROVIDER`                                                          | `openai`, `anthropic`, `google` or `demo`. Blank = first provider with a key.                                            |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` | LLM key (server-side only, never sent to the browser).                                                                   |
+| `DRAFT_MODEL`, `REVIEW_MODEL`, `CHAT_MODEL`                             | Cheaper model for drafting, stronger model for the reviewer. Defaults are set per provider.                              |
+| `FALLBACK_MODEL`                                                        | Lighter model tried once when the main one is overloaded or too slow. `none` turns it off.                               |
+| `CLARIFY_TIMEOUT_MS`, `LLM_CALL_TIMEOUT_MS`, `LLM_SILENCE_TIMEOUT_MS`   | How long to wait for the AI before giving up.                                                                            |
+| `MAX_TOKENS_*`                                                          | Output-token caps per request type.                                                                                      |
+| `RATE_LIMIT_*_PER_HOUR`                                                 | Per-IP limits.                                                                                                           |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`                             | Persistent storage. Run `supabase/schema.sql` first.                                                                     |
+| `TTS_PROVIDER`                                                          | `none` (free browser voice, default), `google` (natural Gemini voice using your Gemini key), or `openai` / `elevenlabs`. |
+| `GOOGLE_THINKING_LEVEL`                                                 | Gemini thinking depth; `low` (default) keeps lessons fast.                                                               |
 
 ## Deploy to Vercel
 
@@ -110,20 +115,19 @@ See [`.env.example`](.env.example). Key ones:
 ## Project structure
 
 ```
-app/                     pages + API routes (clarify, lesson, chat, verify, mini-scene, report, tts, config)
-components/templates/    one React component per scene template (sized in em, so they fit any board)
-components/player/       lesson player (voice sync, controls, captions, scene list)
-components/chat/         tutor panel + mini scene
-lib/schema/              Zod schemas (lesson, clarify, review) + stream events
-lib/prompts/             every LLM prompt, one commented file each
-lib/llm/                 provider-agnostic client (Vercel AI SDK) + demo provider
-lib/checkers/            symbolic, numeric, units, reactions, graph, LaTeX reader
-lib/pipeline/            lesson generation + verify/repair loop + shared runs
-lib/client/              browser-only helpers: narration, history, lesson stream
-lib/storage/             Supabase or in-memory
-lib/export/mp4.ts        interface stub for a future Manim "Download MP4" worker (not built)
-supabase/schema.sql      tables for lessons, chat history, reports
-tests/                   vitest suites
+app/                  pages and API routes
+components/home/      the home page: board, examples, past lessons
+components/player/    the lesson player: board, timeline, buttons
+components/templates/ one file for each kind of scene (title, graph, diagram…)
+components/chat/      the tutor
+lib/client/           what runs in the browser: playback, voice, chat, history
+lib/pipeline/         how a lesson is made, checked and repaired
+lib/checkers/         maths, units, reactions and graph checks (no AI)
+lib/prompts/          every instruction given to the AI
+lib/llm/              talks to Gemini, OpenAI or Claude, plus the demo lessons
+lib/schema/           the exact shape of a lesson
+lib/storage/          saves lessons in Supabase, or in memory
+tests/                npm test
 ```
 
 ## Roadmap

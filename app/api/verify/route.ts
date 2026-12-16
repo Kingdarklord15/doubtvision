@@ -21,6 +21,8 @@ export async function POST(req: Request) {
   if (!rl.ok) return tooMany(rl.retryAfterSec);
   const body = await parseBody(req, Body);
   if (body instanceof Response) return body;
-  const results = body.items.map((item) => checkMathItem(item, { subject: body.subject, units: body.units }));
+  const results = body.items.map((item) =>
+    checkMathItem(item, { subject: body.subject, units: body.units }),
+  );
   return Response.json({ results });
 }

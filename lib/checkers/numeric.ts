@@ -45,7 +45,9 @@ export function numericEquivalent(
 ): NumericResult {
   const na = typeof a === "string" ? math.parse(a) : a;
   const nb = typeof b === "string" ? math.parse(b) : b;
-  const vars = [...new Set([...freeSymbols(na), ...freeSymbols(nb)])].filter((v) => !(opts.fixed && v in opts.fixed));
+  const vars = [...new Set([...freeSymbols(na), ...freeSymbols(nb)])].filter(
+    (v) => !(opts.fixed && v in opts.fixed),
+  );
   const ca = na.compile();
   const cb = nb.compile();
   const [lo, hi] = opts.range ?? [0.3, 2.7];
@@ -55,7 +57,8 @@ export function numericEquivalent(
     try {
       const va = asReal(ca.evaluate({ ...opts.fixed }));
       const vb = asReal(cb.evaluate({ ...opts.fixed }));
-      if (va === null || vb === null) return { verdict: "inconclusive", detail: "value is not a real number" };
+      if (va === null || vb === null)
+        return { verdict: "inconclusive", detail: "value is not a real number" };
       return close(va, vb)
         ? { verdict: "pass", detail: `both sides = ${round(va)}` }
         : { verdict: "fail", detail: `left = ${round(va)}, right = ${round(vb)}` };
@@ -95,7 +98,8 @@ export function symbolicDifference(a: string, b: string): NumericResult {
     if (str === "0") return { verdict: "pass", detail: "simplifies to 0" };
     if ((diff as { isConstantNode?: boolean }).isConstantNode) {
       const v = Number(diff.compile().evaluate({}));
-      if (Number.isFinite(v) && Math.abs(v) < 1e-9) return { verdict: "pass", detail: "simplifies to 0" };
+      if (Number.isFinite(v) && Math.abs(v) < 1e-9)
+        return { verdict: "pass", detail: "simplifies to 0" };
       return { verdict: "fail", detail: `difference simplifies to ${str}` };
     }
     return { verdict: "inconclusive", detail: "symbolic simplification inconclusive" };
@@ -105,5 +109,7 @@ export function symbolicDifference(a: string, b: string): NumericResult {
 }
 
 export function round(n: number) {
-  return Math.abs(n) >= 1e4 || (Math.abs(n) < 1e-3 && n !== 0) ? n.toExponential(3) : String(Math.round(n * 1e4) / 1e4);
+  return Math.abs(n) >= 1e4 || (Math.abs(n) < 1e-3 && n !== 0)
+    ? n.toExponential(3)
+    : String(Math.round(n * 1e4) / 1e4);
 }

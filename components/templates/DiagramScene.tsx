@@ -11,7 +11,19 @@ const COLORS: Record<NonNullable<DiagramElement["color"]>, string> = {
   rose: "var(--color-chalk-pink)",
 };
 
-function Label({ x, y, show, color = COLORS.white, children }: { x: number; y: number; show: boolean; color?: string; children?: string }) {
+function Label({
+  x,
+  y,
+  show,
+  color = COLORS.white,
+  children,
+}: {
+  x: number;
+  y: number;
+  show: boolean;
+  color?: string;
+  children?: string;
+}) {
   if (!children) return null;
   return (
     <text
@@ -40,7 +52,16 @@ function Shape({ e, show }: { e: DiagramElement; show: boolean }) {
       const c = color("teal");
       return (
         <g>
-          <circle cx={e.x} cy={e.y} r={e.r} className="pop" data-show={show} fill={e.filled ? c : "none"} stroke={c} strokeWidth={0.7} />
+          <circle
+            cx={e.x}
+            cy={e.y}
+            r={e.r}
+            className="pop"
+            data-show={show}
+            fill={e.filled ? c : "none"}
+            stroke={c}
+            strokeWidth={0.7}
+          />
           {e.filled && e.label && e.r >= 5 ? (
             // Big filled circles (atoms, balls) carry their label inside, in dark ink.
             <text
@@ -74,7 +95,9 @@ function Shape({ e, show }: { e: DiagramElement; show: boolean }) {
             stroke={color("muted")}
             strokeWidth={0.5}
             data-show={show}
-            {...(e.dashed ? { className: "pop", strokeDasharray: "1.5 1.2" } : { className: "draw", pathLength: 1 })}
+            {...(e.dashed
+              ? { className: "pop", strokeDasharray: "1.5 1.2" }
+              : { className: "draw", pathLength: 1 })}
           />
           <Label x={e.x} y={e.y - e.r - 1.5} show={show}>
             {e.label}
@@ -109,7 +132,8 @@ function Shape({ e, show }: { e: DiagramElement; show: boolean }) {
       const [x2, y2] = e.to;
       const length = Math.hypot(x2 - x1, y2 - y1) || 1;
       const angle = Math.atan2(y2 - y1, x2 - x1);
-      const corner = (turn: number) => `${x2 - 3 * Math.cos(angle + turn)},${y2 - 3 * Math.sin(angle + turn)}`;
+      const corner = (turn: number) =>
+        `${x2 - 3 * Math.cos(angle + turn)},${y2 - 3 * Math.sin(angle + turn)}`;
       // The label sits beside the middle of the line: above a flat one, to the side of a steep one.
       const side = x2 >= x1 ? 1 : -1;
       const labelX = (x1 + x2) / 2 + ((y2 - y1) / length) * 4 * side;
@@ -124,7 +148,9 @@ function Shape({ e, show }: { e: DiagramElement; show: boolean }) {
             stroke={c}
             strokeWidth={e.kind === "arrow" ? 1 : 0.6}
             data-show={show}
-            {...(dashed ? { className: "pop", strokeDasharray: "1.5 1.2" } : { className: "draw", pathLength: 1 })}
+            {...(dashed
+              ? { className: "pop", strokeDasharray: "1.5 1.2" }
+              : { className: "draw", pathLength: 1 })}
           />
           {e.kind === "arrow" && (
             <polygon
@@ -153,13 +179,20 @@ function Shape({ e, show }: { e: DiagramElement; show: boolean }) {
 export function DiagramScene({ scene, progress }: TemplateProps<"diagram">) {
   const { heading, elements, caption } = scene.onScreen;
   const shown = revealCount(elements.length, progress);
-  const words = elements.map((e) => ("label" in e && e.label) || ("text" in e && e.text) || "").filter(Boolean);
+  const words = elements
+    .map((e) => ("label" in e && e.label) || ("text" in e && e.text) || "")
+    .filter(Boolean);
   return (
     <div className="flex h-full w-full flex-col items-center gap-[0.6em]">
       <Heading>
         <RichText text={heading} />
       </Heading>
-      <svg viewBox="0 0 100 60" className="min-h-0 w-full flex-1" role="img" aria-label={`Diagram: ${heading}. ${words.join(", ")}`}>
+      <svg
+        viewBox="0 0 100 60"
+        className="chalk-soft min-h-0 w-full flex-1"
+        role="img"
+        aria-label={`Diagram: ${heading}. ${words.join(", ")}`}
+      >
         {elements.map((e, i) => (
           <Shape key={i} e={e} show={i < shown} />
         ))}

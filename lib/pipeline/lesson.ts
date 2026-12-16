@@ -55,7 +55,11 @@ type Emit = (e: LessonEvent) => void | Promise<void>;
  * an "unverified" scene gets a fresh attempt), and never across demo/real mode.
  */
 export function isReusable(lesson: Lesson | null, demo: boolean): lesson is Lesson {
-  return !!lesson && !!lesson.demo === demo && lesson.scenes.every((s) => s.verification.badge !== "unverified");
+  return (
+    !!lesson &&
+    !!lesson.demo === demo &&
+    lesson.scenes.every((s) => s.verification.badge !== "unverified")
+  );
 }
 
 /** After which scene counts a review group closes (1 → scene 1 alone, 3 → scenes 2–3). */
@@ -70,13 +74,21 @@ const FALLBACK_PRACTICE = {
 export async function generateLesson(req: LessonRequest, deps: LessonDeps, emit: Emit) {
   const id = lessonKey(req.topicKey || req.meaning, req.level, req.language);
 
-  const cached = deps.saved === undefined ? await deps.store.getLesson(id).catch(() => null) : deps.saved;
+  const cached =
+    deps.saved === undefined ? await deps.store.getLesson(id).catch(() => null) : deps.saved;
   if (isReusable(cached, deps.demo)) {
     await emit({ type: "status", stage: "cache", message: "Found a ready lesson" });
     const { scenes, ...meta } = cached;
     await emit({ type: "meta", lesson: meta, sceneCount: scenes.length });
-    for (let i = 0; i < scenes.length; i++) await emit({ type: "scene", index: i, scene: scenes[i] });
-    await emit({ type: "done", lessonId: id, cached: true, complete: true, sceneCount: scenes.length });
+    for (let i = 0; i < scenes.length; i++)
+      await emit({ type: "scene", index: i, scene: scenes[i] });
+    await emit({
+      type: "done",
+      lessonId: id,
+      cached: true,
+      complete: true,
+      sceneCount: scenes.length,
+    });
     return;
   }
 
@@ -87,16 +99,26 @@ export async function generateLesson(req: LessonRequest, deps: LessonDeps, emit:
   };
 
   // If the AI was cut off half way, the student still sees what is ready, but we don't keep it.
-  if (complete) await deps.store.saveLesson(lesson).catch((e) => console.error("saveLesson failed", e));
+  if (complete)
+    await deps.store.saveLesson(lesson).catch((e) => console.error("saveLesson failed", e));
   await emit({ type: "status", stage: "ready", message: "Ready" });
-  await emit({ type: "done", lessonId: id, cached: false, complete, sceneCount: lesson.scenes.length });
+  await emit({
+    type: "done",
+    lessonId: id,
+    cached: false,
+    complete,
+    sceneCount: lesson.scenes.length,
+  });
 }
 
 /** The scene, if it is a plain title with no equations to check. */
 function titleOnly(raw: unknown): VerifiedScene | null {
   const r = SceneSchema.safeParse(raw);
   if (!r.success || r.data.template !== "title" || r.data.math.length) return null;
-  return { ...r.data, verification: { badge: "checking", steps: [], issues: [], repairAttempts: 0 } };
+  return {
+    ...r.data,
+    verification: { badge: "checking", steps: [], issues: [], repairAttempts: 0 },
+  };
 }
 
 /** Fast path. Returns null (having shown nothing) if the stream was unusable, so the caller can fall back. */
@@ -148,7 +170,9 @@ async function streamLesson(
     const r = SceneSchema.safeParse(raw);
     if (r.success) return Promise.resolve(uniqueId(r.data));
     // Malformed scene: ask the writer to fix just this one.
-    return repairScene(c, raw as Scene, [`Scene JSON is invalid:\n${formatZodError(r.error)}`]).then((s) => (s ? uniqueId(s) : null));
+    return repairScene(c, raw as Scene, [
+      `Scene JSON is invalid:\n${formatZodError(r.error)}`,
+    ]).then((s) => (s ? uniqueId(s) : null));
   };
 
   try {
@@ -166,7 +190,12 @@ async function streamLesson(
         const h = LessonHeaderSchema.safeParse(u.meta);
         const header = h.success
           ? h.data
-          : { title: req.meaning.slice(0, 120), level: req.level, subject: "math" as const, assumedMeaning: req.meaning.slice(0, 200) };
+          : {
+              title: req.meaning.slice(0, 120),
+              level: req.level,
+              subject: "math" as const,
+              assumedMeaning: req.meaning.slice(0, 200),
+            };
         if (header.subject === "other") throw new StudentError(OUT_OF_SCOPE);
         meta = {
           ...header,
@@ -226,7 +255,12 @@ async function streamLesson(
 }
 
 /** Slow path (non-streaming, with one validation retry), used if streaming produced nothing usable. */
-async function blockingLesson(id: string, req: LessonRequest, deps: LessonDeps, emit: Emit): Promise<Lesson> {
+async function blockingLesson(
+  id: string,
+  req: LessonRequest,
+  deps: LessonDeps,
+  emit: Emit,
+): Promise<Lesson> {
   const draft = await generateValidated(
     deps.llm,
     {

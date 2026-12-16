@@ -12,10 +12,12 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
       <div className="min-w-0 flex-1">{children}</div>
       {demo && (
         <details className="relative text-sm">
-          <summary className="cursor-pointer list-none rounded-md bg-chalk-yellow px-2.5 py-1 font-semibold">Demo mode</summary>
+          <summary className="cursor-pointer list-none rounded-md bg-chalk-yellow px-2.5 py-1 font-semibold">
+            Demo mode
+          </summary>
           <p className="absolute right-0 top-full z-40 mt-2 w-72 rounded-lg border border-rule bg-sheet p-3 shadow-lg">
-            No AI key is set, so only the sample lessons play. Add a key to <code>.env.local</code> and restart to get a lesson on any
-            doubt.
+            No AI key is set, so only the sample lessons play. Add a key to <code>.env.local</code>{" "}
+            and restart to get a lesson on any doubt.
           </p>
         </details>
       )}

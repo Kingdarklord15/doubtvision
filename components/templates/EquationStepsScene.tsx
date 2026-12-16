@@ -16,7 +16,9 @@ export function EquationStepsScene({ scene, progress }: TemplateProps<"equationS
           <li key={i}>
             <WriteOn show={i < shown} className="flex flex-wrap items-center gap-x-[0.8em] gap-y-1">
               {/* The newest line is bright; earlier lines step back a little. */}
-              <span className={`max-w-full flex-auto overflow-x-auto py-1 text-[1.35em] ${i === shown - 1 ? "" : "text-chalk/75"}`}>
+              <span
+                className={`max-w-full flex-auto overflow-x-auto py-1 text-[1.35em] ${i === shown - 1 ? "" : "text-chalk/75"}`}
+              >
                 <Tex math={m.display} />
               </span>
               {stepNotes?.[i] && (

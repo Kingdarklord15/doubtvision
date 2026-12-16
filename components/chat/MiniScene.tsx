@@ -19,7 +19,14 @@ export function MiniScene({ scene }: { scene: VerifiedScene }) {
     speech.current?.cancel();
     setPlaying(true);
     setSentence(0);
-    speech.current = speak({ sentences, startAt: 0, rate: 1, mode: "browser", onSentence: setSentence, onEnd: () => setPlaying(false) });
+    speech.current = speak({
+      sentences,
+      startAt: 0,
+      rate: 1,
+      mode: "browser",
+      onSentence: setSentence,
+      onEnd: () => setPlaying(false),
+    });
   }
 
   return (

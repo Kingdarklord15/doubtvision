@@ -2,7 +2,17 @@
 import { RichText } from "@/components/Tex";
 import { Heading, MathList, Reveal, SceneColumn, revealCount, type TemplateProps } from "./shared";
 
-function Side({ title, items, color, show }: { title: string; items: string[]; color: string; show: boolean }) {
+function Side({
+  title,
+  items,
+  color,
+  show,
+}: {
+  title: string;
+  items: string[];
+  color: string;
+  show: boolean;
+}) {
   return (
     <Reveal show={show} className="flex-1">
       <h3 className={`mb-[0.5em] border-b-2 pb-[0.3em] text-[1.15em] font-bold ${color}`}>

@@ -62,7 +62,8 @@ export async function POST(req: Request) {
     if (result.status === "ambiguous" && result.options.length < 2) {
       result = { ...result, status: "clear", options: [] };
     }
-    if (remembered.size >= MAX_REMEMBERED) remembered.delete(remembered.keys().next().value as string);
+    if (remembered.size >= MAX_REMEMBERED)
+      remembered.delete(remembered.keys().next().value as string);
     remembered.set(keyFor(history), result);
     return Response.json(result);
   } catch (e) {

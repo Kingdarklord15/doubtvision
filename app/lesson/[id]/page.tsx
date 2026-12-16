@@ -6,7 +6,12 @@ import { ChatPanel, type AskRequest } from "@/components/chat/ChatPanel";
 import { Icon } from "@/components/Icon";
 import { LessonPlayer } from "@/components/player/LessonPlayer";
 import { SiteHeader } from "@/components/SiteHeader";
-import { findLocalLesson, getLocalLesson, historyKey, saveLessonLocally } from "@/lib/client/history";
+import {
+  findLocalLesson,
+  getLocalLesson,
+  historyKey,
+  saveLessonLocally,
+} from "@/lib/client/history";
 import { forgetJustAsked, wasJustAsked } from "@/lib/client/just-asked";
 import { usePublicConfig } from "@/lib/client/public-config";
 import { streamLesson } from "@/lib/client/stream-lesson";
@@ -33,7 +38,7 @@ function KeyedLessonView({ params }: { params: Promise<{ id: string }> }) {
 }
 
 function LessonView({ id, search }: { id: string; search: string }) {
-  const serverTts = usePublicConfig()?.serverTts;
+  const naturalVoice = usePublicConfig()?.serverTts;
   const [meta, setMeta] = useState<Meta | null>(null);
   const [scenes, setScenes] = useState<(VerifiedScene | undefined)[]>([undefined]);
   const [status, setStatus] = useState<string | undefined>("Writing your lesson…");
@@ -60,7 +65,10 @@ function LessonView({ id, search }: { id: string; search: string }) {
         const local = getLocalLesson(id);
         if (local) return show(local);
         const res = await fetch(`/api/lesson/${id}`);
-        if (!res.ok) throw new Error("This lesson isn't saved any more. Ask your doubt again to get a new one.");
+        if (!res.ok)
+          throw new Error(
+            "This lesson isn't saved any more. Ask your doubt again to get a new one.",
+          );
         return show(await res.json());
       }
 
@@ -99,7 +107,10 @@ function LessonView({ id, search }: { id: string; search: string }) {
           <p role="alert" className="mb-5 text-lg">
             {error}
           </p>
-          <Link href="/" className="inline-block rounded-lg bg-pen px-5 py-3 font-semibold text-white hover:bg-pen/90">
+          <Link
+            href="/"
+            className="inline-block rounded-lg bg-pen px-5 py-3 font-semibold text-white hover:bg-pen/90"
+          >
             Ask a doubt
           </Link>
         </main>
@@ -115,21 +126,24 @@ function LessonView({ id, search }: { id: string; search: string }) {
             <p className="truncate font-bold">{meta?.title}</p>
             <p className="truncate text-sm text-ink-soft">{meta?.assumedMeaning}</p>
           </div>
-          <Link href="/" className="ml-auto shrink-0 rounded-lg px-3 py-2 font-semibold text-pen hover:bg-pen/10">
+          <Link
+            href="/"
+            className="ml-auto shrink-0 rounded-lg px-3 py-2 font-semibold text-pen hover:bg-pen/10"
+          >
             New doubt
           </Link>
         </div>
       </SiteHeader>
 
       <main id="main" className="flex min-h-0 flex-1 gap-4 px-3 pb-3 lg:px-6 lg:pb-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:overflow-y-auto">
+        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:overflow-y-auto lg:p-0.5">
           {meta && <p className="font-bold sm:hidden">{meta.title}</p>}
           {meta?.visualLimitations && <p className="text-ink-soft">{meta.visualLimitations}</p>}
           <LessonPlayer
             lesson={meta}
             scenes={scenes}
-            statusMessage={status}
-            serverTts={serverTts}
+            status={status}
+            naturalVoice={naturalVoice}
             autoPlay={autoPlay}
             onAsk={onAsk}
             onSceneChange={setSceneIndex}
@@ -150,7 +164,14 @@ function LessonView({ id, search }: { id: string; search: string }) {
             chatOpen ? "" : "max-lg:invisible max-lg:translate-y-full"
           }`}
         >
-          {meta && <ChatPanel lesson={{ ...meta, scenes } as Lesson} sceneIndex={sceneIndex} ask={ask} onClose={closeChat} />}
+          {meta && (
+            <ChatPanel
+              lesson={{ ...meta, scenes }}
+              sceneIndex={sceneIndex}
+              ask={ask}
+              onClose={closeChat}
+            />
+          )}
         </div>
       </main>
     </div>

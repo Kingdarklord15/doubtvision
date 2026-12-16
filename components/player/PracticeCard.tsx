@@ -1,12 +1,16 @@
 "use client";
 import { useState } from "react";
+import { Button } from "@/components/Button";
 import { RichText } from "@/components/Tex";
 
 export function PracticeCard({ question, answer }: { question: string; answer: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <section aria-label="Practice question" className="rounded-xl border-2 border-pen/40 bg-sheet p-4">
-      <h2 className="font-bold">Your turn</h2>
+    <section
+      aria-label="Practice question"
+      className="rounded-xl border-2 border-pen/40 bg-sheet p-4"
+    >
+      <h2 className="text-xl font-bold">Your turn</h2>
       <p className="mt-1 text-lg">
         <RichText text={question} />
       </p>
@@ -15,13 +19,9 @@ export function PracticeCard({ question, answer }: { question: string; answer: s
           <RichText text={answer} />
         </p>
       ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="mt-3 rounded-lg bg-pen px-4 py-2 font-semibold text-white hover:bg-pen/90"
-        >
+        <Button onClick={() => setOpen(true)} className="mt-3">
           Show the answer
-        </button>
+        </Button>
       )}
     </section>
   );

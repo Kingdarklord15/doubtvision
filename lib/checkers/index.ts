@@ -28,7 +28,9 @@ interface Core {
   details: string[];
   errors: string[];
   /** The statement the display must match: an expression value or an equation. */
-  target?: { kind: "value"; expr: string; f?: { variable: string; expr: string } } | { kind: "equation"; lhs: string; rhs: string };
+  target?:
+    | { kind: "value"; expr: string; f?: { variable: string; expr: string } }
+    | { kind: "equation"; lhs: string; rhs: string };
   symbols: Set<string>;
 }
 
@@ -38,22 +40,35 @@ function identity(lhs: string, rhs: string, what: string): Core {
   const details = [`symbolic: ${sym.detail}`, `numeric: ${num.detail}`];
   const symbols = new Set([...freeSymbols(math.parse(lhs)), ...freeSymbols(math.parse(rhs))]);
   if (num.verdict === "fail" || sym.verdict === "fail") {
-    return { verdict: "fail", details, errors: [`${what} is false: ${num.verdict === "fail" ? num.detail : sym.detail}`], symbols };
+    return {
+      verdict: "fail",
+      details,
+      errors: [`${what} is false: ${num.verdict === "fail" ? num.detail : sym.detail}`],
+      symbols,
+    };
   }
   if (num.verdict === "pass") return { verdict: "pass", details, errors: [], symbols };
-  return { verdict: "inconclusive", details, errors: [`${what} could not be confirmed (${num.detail})`], symbols };
+  return {
+    verdict: "inconclusive",
+    details,
+    errors: [`${what} could not be confirmed (${num.detail})`],
+    symbols,
+  };
 }
 
 function substitute(node: MathNode, name: string, value: MathNode): MathNode {
   return node.transform((n) =>
-    (n as { isSymbolNode?: boolean }).isSymbolNode && (n as unknown as { name: string }).name === name
+    (n as { isSymbolNode?: boolean }).isSymbolNode &&
+    (n as unknown as { name: string }).name === name
       ? new math.ParenthesisNode(value)
       : n,
   );
 }
 
 function isSymbol(node: MathNode): string | null {
-  return (node as { isSymbolNode?: boolean }).isSymbolNode ? (node as unknown as { name: string }).name : null;
+  return (node as { isSymbolNode?: boolean }).isSymbolNode
+    ? (node as unknown as { name: string }).name
+    : null;
 }
 
 /** Every type except "reaction", which has its own check below. */
@@ -80,7 +95,10 @@ function coreCheck(item: MathItem & { type: Exclude<MathItem["type"], "reaction"
       return { ...r, target: { kind: "value", expr: parts[1], f: { variable: v, expr: f } } };
     }
     case "solve": {
-      const eqs = check.split(";").map((s) => s.trim()).filter(Boolean);
+      const eqs = check
+        .split(";")
+        .map((s) => s.trim())
+        .filter(Boolean);
       if (eqs.length < 2) throw new Error(`solve check must look like "equation ; x = value"`);
       const base = parseEquation(eqs[0]);
       const details: string[] = [];
@@ -93,7 +111,11 @@ function coreCheck(item: MathItem & { type: Exclude<MathItem["type"], "reaction"
         const solVar = isSymbol(sol.lhs);
         const baseVar = isSymbol(base.lhs);
         let l: MathNode, r: MathNode, how: string;
-        if (solVar && symbols.has(solVar) && [...freeSymbols(base.lhs), ...freeSymbols(base.rhs)].includes(solVar)) {
+        if (
+          solVar &&
+          symbols.has(solVar) &&
+          [...freeSymbols(base.lhs), ...freeSymbols(base.rhs)].includes(solVar)
+        ) {
           l = substitute(base.lhs, solVar, sol.rhs);
           r = substitute(base.rhs, solVar, sol.rhs);
           how = `substituting ${e} into ${eqs[0]}`;
@@ -115,7 +137,13 @@ function coreCheck(item: MathItem & { type: Exclude<MathItem["type"], "reaction"
         }
       }
       const last = parseEquation(eqs[eqs.length - 1]);
-      return { verdict, details, errors, symbols, target: { kind: "equation", lhs: last.lhsText, rhs: last.rhsText } };
+      return {
+        verdict,
+        details,
+        errors,
+        symbols,
+        target: { kind: "equation", lhs: last.lhsText, rhs: last.rhsText },
+      };
     }
     case "relation": {
       const { lhsText, rhsText, lhs, rhs } = parseEquation(check);
@@ -137,11 +165,21 @@ function displayMatches(item: MathItem, core: Core): { ok: boolean; detail: stri
   if (!t) return { ok: false, detail: "nothing to compare" };
 
   if (t.kind === "equation") {
-    if (parts.length !== 2) return { ok: false, detail: `display should be one equation (found ${parts.length - 1} "=")` };
+    if (parts.length !== 2)
+      return {
+        ok: false,
+        detail: `display should be one equation (found ${parts.length - 1} "=")`,
+      };
     const [a, b] = parts;
-    if (!a.expr || !b.expr) return { ok: false, detail: `could not read display: ${a.error ?? b.error}` };
-    const straight = numericEquivalent(a.expr, t.lhs).verdict === "pass" && numericEquivalent(b.expr, t.rhs).verdict === "pass";
-    const swapped = !straight && numericEquivalent(a.expr, t.rhs).verdict === "pass" && numericEquivalent(b.expr, t.lhs).verdict === "pass";
+    if (!a.expr || !b.expr)
+      return { ok: false, detail: `could not read display: ${a.error ?? b.error}` };
+    const straight =
+      numericEquivalent(a.expr, t.lhs).verdict === "pass" &&
+      numericEquivalent(b.expr, t.rhs).verdict === "pass";
+    const swapped =
+      !straight &&
+      numericEquivalent(a.expr, t.rhs).verdict === "pass" &&
+      numericEquivalent(b.expr, t.lhs).verdict === "pass";
     return straight || swapped
       ? { ok: true, detail: "display matches check" }
       : { ok: false, detail: `display "${item.display}" does not match check "${item.check}"` };
@@ -153,9 +191,13 @@ function displayMatches(item: MathItem, core: Core): { ok: boolean; detail: stri
   for (let k = 0; k < parts.length; k++) {
     const p = parts[k];
     if (k === 0 && p.derivativeOf) {
-      if (!t.f) return { ok: false, detail: "display shows d/dx but the check is not a derivative" };
+      if (!t.f)
+        return { ok: false, detail: "display shows d/dx but the check is not a derivative" };
       if (numericEquivalent(p.derivativeOf.expr, t.f.expr).verdict !== "pass") {
-        return { ok: false, detail: `display differentiates "${p.derivativeOf.expr}" but check uses "${t.f.expr}"` };
+        return {
+          ok: false,
+          detail: `display differentiates "${p.derivativeOf.expr}" but check uses "${t.f.expr}"`,
+        };
       }
       continue;
     }
@@ -167,12 +209,16 @@ function displayMatches(item: MathItem, core: Core): { ok: boolean; detail: stri
         continue;
       }
     }
-    if (!p.expr) return { ok: false, detail: `could not read part ${k + 1} of the display (${p.error})` };
+    if (!p.expr)
+      return { ok: false, detail: `could not read part ${k + 1} of the display (${p.error})` };
     const r = numericEquivalent(p.expr, t.expr);
-    if (r.verdict !== "pass") return { ok: false, detail: `display part "${p.expr}" ≠ "${t.expr}" (${r.detail})` };
+    if (r.verdict !== "pass")
+      return { ok: false, detail: `display part "${p.expr}" ≠ "${t.expr}" (${r.detail})` };
     compared++;
   }
-  return compared > 0 ? { ok: true, detail: "display matches check" } : { ok: false, detail: "display has nothing to compare" };
+  return compared > 0
+    ? { ok: true, detail: "display matches check" }
+    : { ok: false, detail: "display has nothing to compare" };
 }
 
 function checkReaction(item: MathItem): StepResult {
@@ -181,11 +227,17 @@ function checkReaction(item: MathItem): StepResult {
     const details = [`balance: ${balance.detail}`];
     const errors = balance.ok ? [] : [`The equation is not balanced (${balance.detail})`];
     if (!sameReaction(item.display, item.check)) {
-      errors.push(`Display/check mismatch: display "${item.display}" does not match check "${item.check}"`);
+      errors.push(
+        `Display/check mismatch: display "${item.display}" does not match check "${item.check}"`,
+      );
     }
     return { status: errors.length ? "unverified" : "verified", details, errors };
   } catch (e) {
-    return { status: "unverified", details: [], errors: [`Could not read reaction "${item.check}": ${(e as Error).message}`] };
+    return {
+      status: "unverified",
+      details: [],
+      errors: [`Could not read reaction "${item.check}": ${(e as Error).message}`],
+    };
   }
 }
 
@@ -216,7 +268,12 @@ export function checkMathItem(item: MathItem, ctx: CheckContext): StepResult {
   let unitsOk = false;
   // Physics letters have well-known units (v is m/s…). In chemistry the same letters mean
   // other things (n, M, V), so there we only use the units the lesson itself gives.
-  const units = ctx.subject === "physics" ? { ...DEFAULT_SYMBOL_UNITS, ...ctx.units } : ctx.subject === "chemistry" ? ctx.units : undefined;
+  const units =
+    ctx.subject === "physics"
+      ? { ...DEFAULT_SYMBOL_UNITS, ...ctx.units }
+      : ctx.subject === "chemistry"
+        ? ctx.units
+        : undefined;
   if (units && core.symbols.size > 0) {
     const u = checkUnits(item.check, units);
     details.push(`units: ${u.detail}`);
@@ -225,7 +282,8 @@ export function checkMathItem(item: MathItem, ctx: CheckContext): StepResult {
   }
 
   if (errors.length) return { status: "unverified", details, errors };
-  if (item.type === "relation") return { status: unitsOk ? "units-ok" : "reviewed", details, errors };
+  if (item.type === "relation")
+    return { status: unitsOk ? "units-ok" : "reviewed", details, errors };
   return { status: core.verdict === "pass" ? "verified" : "unverified", details, errors };
 }
 
@@ -242,7 +300,8 @@ export function checkGraph(scene: Extract<Scene, { template: "graph" }>): string
     return [`Graph fn "${fn}" is not valid math.js: ${(e as Error).message}`];
   }
   const fnVars = [...freeSymbols(fnNode)];
-  if (fnVars.some((v) => v !== "x")) return [`Graph fn "${fn}" must use only x (found ${fnVars.join(", ")})`];
+  if (fnVars.some((v) => v !== "x"))
+    return [`Graph fn "${fn}" must use only x (found ${fnVars.join(", ")})`];
 
   // Plottable: finite at most sample points.
   const c = fnNode.compile();
@@ -273,19 +332,23 @@ export function checkGraph(scene: Extract<Scene, { template: "graph" }>): string
   if (!item) return [...errors, "Graph scene has no math item for the plotted equation"];
   try {
     const { rhsText } = parseEquation(item.check);
-    if (!sameAsFn(rhsText)) errors.push(`Plotted fn "${fn}" does not equal the equation "${item.check}"`);
+    if (!sameAsFn(rhsText))
+      errors.push(`Plotted fn "${fn}" does not equal the equation "${item.check}"`);
   } catch (e) {
     errors.push(`Graph equation "${item.check}" unreadable: ${(e as Error).message}`);
   }
   const labelParts = latexParts(label);
   const last = labelParts[labelParts.length - 1];
-  if (!last?.expr) errors.push(`Graph label "${label}" could not be read (${last?.error ?? "empty"})`);
-  else if (!sameAsFn(last.expr)) errors.push(`Graph label "${label}" does not match the plotted fn "${fn}"`);
+  if (!last?.expr)
+    errors.push(`Graph label "${label}" could not be read (${last?.error ?? "empty"})`);
+  else if (!sameAsFn(last.expr))
+    errors.push(`Graph label "${label}" does not match the plotted fn "${fn}"`);
   return errors;
 }
 
 /** The graph's points, worked out here so the browser doesn't need to download math.js (over 1 MB). */
-export const sampleCurve = (fn: string, xRange: [number, number]) => sampleFunction(math.compile, fn, xRange);
+export const sampleCurve = (fn: string, xRange: [number, number]) =>
+  sampleFunction(math.compile, fn, xRange);
 
 export interface LocalSceneCheck {
   steps: StepResult[];
@@ -300,7 +363,11 @@ export function checkSceneLocal(scene: Scene, ctx: CheckContext): LocalSceneChec
     const g = checkGraph(scene);
     errors.push(...g);
     if (!g.length && steps[0] && steps[0].status !== "unverified") {
-      steps[0] = { ...steps[0], status: "verified", details: [...steps[0].details, "graph: plot matches the equation shown"] };
+      steps[0] = {
+        ...steps[0],
+        status: "verified",
+        details: [...steps[0].details, "graph: plot matches the equation shown"],
+      };
     } else if (g.length && steps[0]) {
       steps[0] = { ...steps[0], status: "unverified", errors: [...steps[0].errors, ...g] };
     }

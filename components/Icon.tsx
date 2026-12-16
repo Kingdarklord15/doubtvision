@@ -11,7 +11,13 @@ const PATHS = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
 } as const;
 
-export function Icon({ name, className = "h-5 w-5" }: { name: keyof typeof PATHS; className?: string }) {
+export function Icon({
+  name,
+  className = "h-5 w-5",
+}: {
+  name: keyof typeof PATHS;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"

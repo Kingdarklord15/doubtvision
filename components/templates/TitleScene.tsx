@@ -6,7 +6,7 @@ export function TitleScene({ scene, progress }: TemplateProps<"title">) {
   const { heading, subheading } = scene.onScreen;
   return (
     <SceneColumn>
-      <h1 className="text-balance text-center text-[2.4em] font-extrabold leading-tight tracking-tight">
+      <h1 className="chalk-soft text-balance text-center font-hand text-[3em] leading-tight">
         <RichText text={heading} />
       </h1>
       {subheading && (

@@ -22,7 +22,9 @@ function memStore(): Store & { lessons: Map<string, Lesson> } {
 }
 
 /** A fake LLM whose answers are scripted per task. */
-function fakeLlm(script: Partial<Record<LlmRequest["task"], (req: LlmRequest) => string>>): LlmClient & { calls: LlmRequest[] } {
+function fakeLlm(
+  script: Partial<Record<LlmRequest["task"], (req: LlmRequest) => string>>,
+): LlmClient & { calls: LlmRequest[] } {
   const calls: LlmRequest[] = [];
   return {
     name: "fake",
@@ -37,13 +39,24 @@ function fakeLlm(script: Partial<Record<LlmRequest["task"], (req: LlmRequest) =>
   };
 }
 
-const ctxBase = { level: "class12" as const, meaning: "m", lessonTitle: "t", maxTokens: { repair: 100, review: 100 } };
+const ctxBase = {
+  level: "class12" as const,
+  meaning: "m",
+  lessonTitle: "t",
+  maxTokens: { repair: 100, review: 100 },
+};
 
 describe("generateValidated", () => {
   it("retries once with the validation error, then succeeds", async () => {
     let n = 0;
-    const llm = fakeLlm({ lesson: () => (n++ === 0 ? '{"title": 5}' : JSON.stringify(DEMO_PRODUCT_RULE)) });
-    const out = await generateValidated(llm, { task: "lesson", role: "draft", instructions: "", prompt: "p", maxTokens: 10 }, LessonDraftSchema);
+    const llm = fakeLlm({
+      lesson: () => (n++ === 0 ? '{"title": 5}' : JSON.stringify(DEMO_PRODUCT_RULE)),
+    });
+    const out = await generateValidated(
+      llm,
+      { task: "lesson", role: "draft", instructions: "", prompt: "p", maxTokens: 10 },
+      LessonDraftSchema,
+    );
     expect(out.title).toBe(DEMO_PRODUCT_RULE.title);
     expect(llm.calls).toHaveLength(2);
     expect(llm.calls[1].prompt).toMatch(/rejected/);
@@ -52,7 +65,11 @@ describe("generateValidated", () => {
   it("throws after the second invalid reply", async () => {
     const llm = fakeLlm({ lesson: () => "not json" });
     await expect(
-      generateValidated(llm, { task: "lesson", role: "draft", instructions: "", prompt: "p", maxTokens: 10 }, LessonDraftSchema),
+      generateValidated(
+        llm,
+        { task: "lesson", role: "draft", instructions: "", prompt: "p", maxTokens: 10 },
+        LessonDraftSchema,
+      ),
     ).rejects.toThrow();
   });
 });
@@ -63,7 +80,11 @@ describe("repair loop", () => {
     ...good,
     math: [
       ...good.math.slice(0, 2),
-      { display: "\\frac{d}{dx}(x^2\\sin x) = 2x\\cos x", check: "d/dx (x^2*sin(x)) = 2*x*cos(x)", type: "derivative" as const },
+      {
+        display: "\\frac{d}{dx}(x^2\\sin x) = 2x\\cos x",
+        check: "d/dx (x^2*sin(x)) = 2*x*cos(x)",
+        type: "derivative" as const,
+      },
     ],
   };
 
@@ -99,7 +120,10 @@ describe("repair loop", () => {
       review: () =>
         JSON.stringify(
           reviews++ === 0
-            ? { pass: false, issues: [{ sceneId: "s2", kind: "confusing-analogy", problem: "analogy unclear" }] }
+            ? {
+                pass: false,
+                issues: [{ sceneId: "s2", kind: "confusing-analogy", problem: "analogy unclear" }],
+              }
             : { pass: true, issues: [] },
         ),
       repair: (req) => {
@@ -107,7 +131,11 @@ describe("repair loop", () => {
         return JSON.stringify({ ...concept, narration: "Clearer narration." });
       },
     });
-    const out = await verifyScenes({ ...ctxBase, llm, subject: "math" }, [title, concept], () => {});
+    const out = await verifyScenes(
+      { ...ctxBase, llm, subject: "math" },
+      [title, concept],
+      () => {},
+    );
     expect(out.map((s) => s.verification.badge)).toEqual(["reviewed", "reviewed"]);
     expect(out[1].narration).toBe("Clearer narration.");
     expect(llm.calls.filter((c) => c.task === "repair")).toHaveLength(1);
@@ -115,15 +143,29 @@ describe("repair loop", () => {
 
   it("never labels scenes reviewed when the reviewer is unavailable", async () => {
     const llm = fakeLlm({ review: () => "garbage", repair: () => "garbage" });
-    const [scene] = await verifyScenes({ ...ctxBase, llm, subject: "math" }, [SceneSchema.parse(DEMO_PRODUCT_RULE.scenes[1])], () => {});
+    const [scene] = await verifyScenes(
+      { ...ctxBase, llm, subject: "math" },
+      [SceneSchema.parse(DEMO_PRODUCT_RULE.scenes[1])],
+      () => {},
+    );
     expect(scene.verification.badge).toBe("unverified");
   });
 
   it("units mismatch in physics is caught and repaired", async () => {
     const steps = SceneSchema.parse(DEMO_KINEMATICS.scenes[2]);
-    const broken = { ...steps, math: [{ display: "v = u + a t^{2}", check: "v = u + a*t^2", type: "relation" as const }] };
-    const llm = fakeLlm({ review: () => '{"pass":true,"issues":[]}', repair: () => JSON.stringify(steps) });
-    const [scene] = await verifyScenes({ ...ctxBase, llm, subject: "physics", units: DEMO_KINEMATICS.units }, [broken], () => {});
+    const broken = {
+      ...steps,
+      math: [{ display: "v = u + a t^{2}", check: "v = u + a*t^2", type: "relation" as const }],
+    };
+    const llm = fakeLlm({
+      review: () => '{"pass":true,"issues":[]}',
+      repair: () => JSON.stringify(steps),
+    });
+    const [scene] = await verifyScenes(
+      { ...ctxBase, llm, subject: "physics", units: DEMO_KINEMATICS.units },
+      [broken],
+      () => {},
+    );
     const repairCall = llm.calls.find((c) => c.task === "repair")!;
     expect(repairCall.prompt).toMatch(/units mismatch/i);
     expect(scene.verification.badge).toBe("reviewed"); // relation (units-ok) + 2 verified steps
@@ -135,7 +177,12 @@ describe("generateLesson (demo provider, seed doubts)", () => {
     const events: LessonEvent[] = [];
     await generateLesson(
       { doubt, meaning, topicKey: meaning, level: "class12", language: "en" },
-      { llm: createDemoClient(), store, demo: true, maxTokens: { lesson: 1, repair: 1, review: 1 } },
+      {
+        llm: createDemoClient(),
+        store,
+        demo: true,
+        maxTokens: { lesson: 1, repair: 1, review: 1 },
+      },
       (e) => void events.push(e),
     );
     return { events, store };
@@ -144,8 +191,12 @@ describe("generateLesson (demo provider, seed doubts)", () => {
   it("derivative of x^2 sin x: every equation step verified, scenes streamed in order", async () => {
     const { events } = await run("derivative of x^2 sin x", "derivative of x^2 sin x");
     const scenes = events.filter((e) => e.type === "scene");
-    expect(scenes.map((e) => (e.type === "scene" ? e.index : -1))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    const steps = scenes.map((e) => (e.type === "scene" ? e.scene : null)).find((s) => s?.template === "equationSteps")!;
+    expect(scenes.map((e) => (e.type === "scene" ? e.index : -1))).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7,
+    ]);
+    const steps = scenes
+      .map((e) => (e.type === "scene" ? e.scene : null))
+      .find((s) => s?.template === "equationSteps")!;
     expect(steps.verification.steps.every((s) => s.status === "verified")).toBe(true);
     expect(events.at(-1)).toMatchObject({ type: "done", cached: false });
   });
@@ -170,14 +221,33 @@ describe("generateLesson (demo provider, seed doubts)", () => {
 describe("cache and demo mode", () => {
   it("a lesson cached in demo mode is not reused once a real provider is configured", async () => {
     const store = memStore();
-    const req = { doubt: "what is integration?", meaning: "what is integration", topicKey: "what is integration", level: "class12" as const, language: "en" };
-    await generateLesson(req, { llm: createDemoClient(), store, demo: true, maxTokens: { lesson: 1, repair: 1, review: 1 } }, () => {});
+    const req = {
+      doubt: "what is integration?",
+      meaning: "what is integration",
+      topicKey: "what is integration",
+      level: "class12" as const,
+      language: "en",
+    };
+    await generateLesson(
+      req,
+      {
+        llm: createDemoClient(),
+        store,
+        demo: true,
+        maxTokens: { lesson: 1, repair: 1, review: 1 },
+      },
+      () => {},
+    );
     const real = fakeLlm({
       lesson: () => JSON.stringify({ ...DEMO_PRODUCT_RULE, title: "Real lesson" }),
       review: () => '{"pass":true,"issues":[]}',
     });
     const events: LessonEvent[] = [];
-    await generateLesson(req, { llm: real, store, demo: false, maxTokens: { lesson: 1, repair: 1, review: 1 } }, (e) => void events.push(e));
+    await generateLesson(
+      req,
+      { llm: real, store, demo: false, maxTokens: { lesson: 1, repair: 1, review: 1 } },
+      (e) => void events.push(e),
+    );
     expect(events.at(-1)).toMatchObject({ type: "done", cached: false });
     const meta = events.find((e) => e.type === "meta");
     expect(meta && meta.type === "meta" && meta.lesson.title).toBe("Real lesson");
